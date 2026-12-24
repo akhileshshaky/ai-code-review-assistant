@@ -4,6 +4,7 @@ package com.aicodereview.service;
 import com.aicodereview.dto.AuthResponse;
 import com.aicodereview.dto.LoginRequest;
 import com.aicodereview.dto.RegisterRequest;
+import com.aicodereview.dto.UserProfileResponse;
 import com.aicodereview.entity.User;
 import com.aicodereview.repository.UserRepository;
 import com.aicodereview.security.JwtService;
@@ -13,7 +14,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.aicodereview.dto.UserProfileResponse;
+
+import java.util.Locale;
 
 @Service
 public class AuthService {
@@ -40,7 +42,7 @@ public class AuthService {
 
         String normalizedEmail = request.getEmail()
                 .trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException(
@@ -69,7 +71,7 @@ public class AuthService {
 
         String normalizedEmail = request.getEmail()
                 .trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
@@ -100,11 +102,10 @@ public class AuthService {
         );
     }
 
-
     public UserProfileResponse getUserProfile(String email) {
 
         User user = userRepository.findByEmail(
-                email.trim().toLowerCase()
+                email.trim().toLowerCase(Locale.ROOT)
         ).orElseThrow(() ->
                 new IllegalArgumentException("User not found")
         );
@@ -116,5 +117,4 @@ public class AuthService {
                 user.getCreatedAt()
         );
     }
-
 }

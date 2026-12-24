@@ -53,9 +53,13 @@ public class CodeFileStorageService {
             throw new IllegalArgumentException("Invalid filename.");
         }
 
-        String filename = Path.of(originalFilename)
-                .getFileName()
-                .toString();
+        Path fileNamePath = Path.of(originalFilename).getFileName();
+
+        if (fileNamePath == null) {
+            throw new IllegalArgumentException("Invalid filename.");
+        }
+
+        String filename = fileNamePath.toString();
 
         int lastDot = filename.lastIndexOf('.');
 

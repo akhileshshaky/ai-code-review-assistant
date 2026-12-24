@@ -3,10 +3,13 @@ package com.aicodereview.security;
 
 import com.aicodereview.entity.User;
 import com.aicodereview.repository.UserRepository;
+
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+
+import java.util.Locale;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
@@ -22,7 +25,7 @@ public class CustomUserDetailsService implements UserDetailsService {
             throws UsernameNotFoundException {
 
         User user = userRepository.findByEmail(
-                email.trim().toLowerCase()
+                email.trim().toLowerCase(Locale.ROOT)
         ).orElseThrow(() ->
                 new UsernameNotFoundException(
                         "User not found with email: " + email
