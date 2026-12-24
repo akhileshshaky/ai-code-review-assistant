@@ -63,6 +63,9 @@ build/
 .DS_Store
 Thumbs.db
 
+# Uploaded user code files
+uploads/
+
 # Node.js dependencies
 node_modules/
 **/node_modules/
