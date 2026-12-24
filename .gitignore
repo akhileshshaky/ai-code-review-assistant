@@ -62,3 +62,18 @@ build/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Node.js dependencies
+node_modules/
+**/node_modules/
+
+# Frontend build output
+frontend/dist/
+
+# Frontend environment files
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Debug logs
+npm-debug.log*
