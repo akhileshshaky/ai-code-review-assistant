@@ -15,29 +15,57 @@ import ReviewHistory from "./pages/ReviewHistory";
 import Settings from "./pages/Settings";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+import AppLayout from "./components/AppLayout";
 
 function App() {
     return (
         <BrowserRouter>
             <Routes>
 
-                {/* Public Routes */}
+                {/* Public routes */}
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
 
-                {/* Protected Routes */}
+                {/* Protected application routes */}
                 <Route element={<ProtectedRoute />}>
-                    <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/projects" element={<Projects />} />
-                    <Route path="/code-review" element={<CodeReview />} />
-                    <Route path="/review-history" element={<ReviewHistory />} />
-                    <Route path="/settings" element={<Settings />} />
+                    <Route element={<AppLayout />}>
+                        <Route
+                            path="/dashboard"
+                            element={<Dashboard />}
+                        />
+
+                        <Route
+                            path="/projects"
+                            element={<Projects />}
+                        />
+
+                        <Route
+                            path="/code-review"
+                            element={<CodeReview />}
+                        />
+
+                        <Route
+                            path="/review-history"
+                            element={<ReviewHistory />}
+                        />
+
+                        <Route
+                            path="/settings"
+                            element={<Settings />}
+                        />
+                    </Route>
                 </Route>
 
-                {/* Default Route */}
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                {/* Default routes */}
+                <Route
+                    path="/"
+                    element={<Navigate to="/dashboard" replace />}
+                />
 
-                <Route path="*" element={<Navigate to="/login" replace />} />
+                <Route
+                    path="*"
+                    element={<Navigate to="/dashboard" replace />}
+                />
 
             </Routes>
         </BrowserRouter>

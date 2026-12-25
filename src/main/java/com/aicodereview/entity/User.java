@@ -47,6 +47,9 @@ public class User {
     @Column(nullable = false)
     private String password;
 
+    @Column(name = "token_version")
+    private Long tokenVersion = 0L;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -61,6 +64,10 @@ public class User {
         LocalDateTime now = LocalDateTime.now();
         this.createdAt = now;
         this.updatedAt = now;
+
+        if (this.tokenVersion == null) {
+            this.tokenVersion = 0L;
+        }
     }
 
     @PreUpdate
@@ -98,6 +105,14 @@ public class User {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public Long getTokenVersion() {
+        return tokenVersion == null ? 0L : tokenVersion;
+    }
+
+    public void setTokenVersion(Long tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 
     public LocalDateTime getCreatedAt() {

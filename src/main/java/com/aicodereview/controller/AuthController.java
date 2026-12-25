@@ -6,6 +6,8 @@ import com.aicodereview.dto.LoginRequest;
 import com.aicodereview.dto.RegisterRequest;
 import com.aicodereview.dto.UserProfileResponse;
 import com.aicodereview.service.AuthService;
+import com.aicodereview.dto.UpdateProfileRequest;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import jakarta.validation.Valid;
 
@@ -17,6 +19,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.aicodereview.dto.RegisterResponse;
+import com.aicodereview.dto.ChangePasswordRequest;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -29,14 +34,12 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(
-            @Valid @RequestBody RegisterRequest request) {
-
-        AuthResponse response = authService.register(request);
-
+    public ResponseEntity<RegisterResponse> register(
+            @Valid @RequestBody RegisterRequest request
+    ) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(response);
+                .body(authService.register(request));
     }
 
     @PostMapping("/login")
@@ -56,5 +59,36 @@ public class AuthController {
                 authService.getUserProfile(authentication.getName());
 
         return ResponseEntity.ok(profile);
+    }
+    @PutMapping("/me")
+    public ResponseEntity<UserProfileResponse> updateCurrentUser(
+            Authentication authentication,
+            @Valid @RequestBody UpdateProfileRequest request
+    ) {
+        UserProfileResponse profile =
+                authService.updateUserProfile(
+                        authentication.getName(),
+                        request
+                );
+
+        return ResponseEntity.ok(profile);
+    }
+
+    @PutMapping("/me/password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        authService.changePassword(
+                authentication.getName(),
+                request
+        );
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "message",
+                        "Password changed successfully. Please login again."
+                )
+        );
     }
 }

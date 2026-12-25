@@ -3,7 +3,10 @@ package com.aicodereview.ai.controller;
 
 import com.aicodereview.ai.OllamaService;
 import com.aicodereview.ai.dto.ReviewResponse;
+import com.aicodereview.service.CodeReviewPersistenceService;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -13,14 +16,20 @@ import java.util.Map;
 public class CodeReviewController {
 
     private final OllamaService ollamaService;
+    private final CodeReviewPersistenceService persistenceService;
 
-    public CodeReviewController(OllamaService ollamaService) {
+    public CodeReviewController(
+            OllamaService ollamaService,
+            CodeReviewPersistenceService persistenceService) {
+
         this.ollamaService = ollamaService;
+        this.persistenceService = persistenceService;
     }
 
     @PostMapping("/analyze")
     public ResponseEntity<?> analyzeCode(
-            @RequestBody Map<String, String> request) {
+            @RequestBody Map<String, String> request,
+            Authentication authentication) {
 
         String code = request.get("code");
 
@@ -30,6 +39,12 @@ public class CodeReviewController {
         }
 
         ReviewResponse review = ollamaService.reviewCode(code);
+
+        persistenceService.saveReview(
+                authentication.getName(),
+                code,
+                review
+        );
 
         return ResponseEntity.ok(review);
     }

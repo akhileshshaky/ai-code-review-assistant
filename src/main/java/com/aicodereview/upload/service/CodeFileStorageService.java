@@ -43,7 +43,7 @@ public class CodeFileStorageService {
 
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException(
-                    "File size must not exceed 5 MB."
+                    "File size must not exceed 25 MB."
             );
         }
 

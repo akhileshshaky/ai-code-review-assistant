@@ -2,15 +2,21 @@
 package com.aicodereview.service;
 
 import com.aicodereview.dto.AuthResponse;
+import com.aicodereview.dto.ChangePasswordRequest;
 import com.aicodereview.dto.LoginRequest;
 import com.aicodereview.dto.RegisterRequest;
+import com.aicodereview.dto.RegisterResponse;
+import com.aicodereview.dto.UpdateProfileRequest;
 import com.aicodereview.dto.UserProfileResponse;
 import com.aicodereview.entity.User;
 import com.aicodereview.repository.UserRepository;
 import com.aicodereview.security.JwtService;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,21 +30,24 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final UserDetailsService userDetailsService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            AuthenticationManager authenticationManager
+            AuthenticationManager authenticationManager,
+            UserDetailsService userDetailsService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+        this.userDetailsService = userDetailsService;
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public RegisterResponse register(RegisterRequest request) {
 
         String normalizedEmail = request.getEmail()
                 .trim()
@@ -57,14 +66,22 @@ public class AuthService {
                 passwordEncoder.encode(request.getPassword())
         );
 
-        User savedUser = userRepository.save(user);
+        try {
+            User savedUser = userRepository.saveAndFlush(user);
 
-        return new AuthResponse(
-                null,
-                savedUser.getId(),
-                savedUser.getName(),
-                savedUser.getEmail()
-        );
+            return new RegisterResponse(
+                    savedUser.getId(),
+                    savedUser.getName(),
+                    savedUser.getEmail(),
+                    "Registration successful. Please login."
+            );
+
+        } catch (DataIntegrityViolationException exception) {
+            throw new IllegalArgumentException(
+                    "Email is already registered",
+                    exception
+            );
+        }
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -80,19 +97,18 @@ public class AuthService {
                 )
         );
 
+        UserDetails userDetails =
+                userDetailsService.loadUserByUsername(normalizedEmail);
+
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() ->
                         new IllegalArgumentException("User not found")
                 );
 
-        org.springframework.security.core.userdetails.UserDetails userDetails =
-                org.springframework.security.core.userdetails.User
-                        .withUsername(user.getEmail())
-                        .password(user.getPassword())
-                        .authorities("ROLE_USER")
-                        .build();
-
-        String token = jwtService.generateToken(userDetails);
+        String token = jwtService.generateToken(
+                userDetails,
+                user.getTokenVersion()
+        );
 
         return new AuthResponse(
                 token,
@@ -104,11 +120,13 @@ public class AuthService {
 
     public UserProfileResponse getUserProfile(String email) {
 
-        User user = userRepository.findByEmail(
-                email.trim().toLowerCase(Locale.ROOT)
-        ).orElseThrow(() ->
-                new IllegalArgumentException("User not found")
-        );
+        String normalizedEmail = email.trim()
+                .toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
 
         return new UserProfileResponse(
                 user.getId(),
@@ -116,5 +134,70 @@ public class AuthService {
                 user.getEmail(),
                 user.getCreatedAt()
         );
+    }
+
+    @Transactional
+    public UserProfileResponse updateUserProfile(
+            String email,
+            UpdateProfileRequest request
+    ) {
+        String normalizedEmail = email.trim()
+                .toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
+
+        user.setName(request.getName().trim());
+
+        User updatedUser = userRepository.save(user);
+
+        return new UserProfileResponse(
+                updatedUser.getId(),
+                updatedUser.getName(),
+                updatedUser.getEmail(),
+                updatedUser.getCreatedAt()
+        );
+    }
+
+    @Transactional
+    public void changePassword(
+            String email,
+            ChangePasswordRequest request
+    ) {
+        String normalizedEmail = email.trim()
+                .toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
+
+        if (!passwordEncoder.matches(
+                request.getCurrentPassword(),
+                user.getPassword()
+        )) {
+            throw new IllegalArgumentException(
+                    "Current password is incorrect"
+            );
+        }
+
+        if (passwordEncoder.matches(
+                request.getNewPassword(),
+                user.getPassword()
+        )) {
+            throw new IllegalArgumentException(
+                    "New password must be different from current password"
+            );
+        }
+
+        user.setPassword(
+                passwordEncoder.encode(request.getNewPassword())
+        );
+
+        user.setTokenVersion(user.getTokenVersion() + 1);
+
+        userRepository.save(user);
     }
 }

@@ -5,6 +5,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -26,15 +27,16 @@ public class JwtService {
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
-    public String generateToken(UserDetails userDetails) {
-
+    public String generateToken(
+            UserDetails userDetails,
+            long tokenVersion
+    ) {
         Date now = new Date();
-        Date expiryDate = new Date(
-                now.getTime() + jwtExpiration
-        );
+        Date expiryDate = new Date(now.getTime() + jwtExpiration);
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("tokenVersion", tokenVersion)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -45,20 +47,38 @@ public class JwtService {
         return extractAllClaims(token).getSubject();
     }
 
-    public boolean isTokenValid(
-            String token,
-            UserDetails userDetails
-    ) {
-        final String username = extractUsername(token);
+    public long extractTokenVersion(String token) {
+        Number version = extractAllClaims(token)
+                .get("tokenVersion", Number.class);
 
-        return username.equals(userDetails.getUsername())
-                && !isTokenExpired(token);
+        if (version == null) {
+            throw new IllegalArgumentException(
+                    "Token version is missing"
+            );
+        }
+
+        return version.longValue();
     }
 
-    private boolean isTokenExpired(String token) {
-        return extractAllClaims(token)
-                .getExpiration()
-                .before(new Date());
+    public boolean isTokenValid(
+            String token,
+            UserDetails userDetails,
+            long currentTokenVersion
+    ) {
+        Claims claims = extractAllClaims(token);
+
+        String username = claims.getSubject();
+        Number tokenVersion = claims.get(
+                "tokenVersion",
+                Number.class
+        );
+
+        return username != null
+                && username.equals(userDetails.getUsername())
+                && tokenVersion != null
+                && tokenVersion.longValue() == currentTokenVersion
+                && claims.getExpiration() != null
+                && claims.getExpiration().after(new Date());
     }
 
     private Claims extractAllClaims(String token) {
