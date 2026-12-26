@@ -24,7 +24,8 @@ async function request(endpoint, options = {}) {
 
     if (!response.ok) {
         throw new Error(
-            data?.message || data?.error ||
+            data?.message ||
+            data?.error ||
             `Request failed with status ${response.status}`
         );
     }
@@ -53,6 +54,17 @@ const api = {
 
     getDashboardStats() {
         return request("/dashboard/stats");
+    },
+
+    // Review History APIs
+    getReviewHistory(page = 0, size = 10) {
+        return request(
+            `/reviews?page=${page}&size=${size}`
+        );
+    },
+
+    getReviewDetails(reviewId) {
+        return request(`/reviews/${reviewId}`);
     },
 };
 
