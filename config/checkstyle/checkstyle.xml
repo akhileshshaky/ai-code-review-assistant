@@ -4,6 +4,7 @@
         "https://checkstyle.org/dtds/configuration_1_3.dtd">
 
 <module name="Checker">
+
     <property name="charset" value="UTF-8"/>
 
     <module name="FileTabCharacter"/>
@@ -15,15 +16,22 @@
     </module>
 
     <module name="TreeWalker">
+
         <module name="AvoidStarImport"/>
         <module name="OneTopLevelClass"/>
         <module name="UnusedImports"/>
         <module name="NeedBraces"/>
         <module name="WhitespaceAround"/>
         <module name="TypeName"/>
-        <module name="MethodName"/>
+
+        <module name="MethodName">
+            <property name="format" value="^[a-z][a-zA-Z0-9_]*$"/>
+        </module>
+
         <module name="ConstantName"/>
         <module name="LocalVariableName"/>
         <module name="ParameterName"/>
+
     </module>
+
 </module>
