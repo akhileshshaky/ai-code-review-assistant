@@ -1,13 +1,39 @@
 
-import { Navigate, Outlet } from "react-router-dom";
+import {
+    Navigate,
+    Outlet,
+    useLocation,
+} from "react-router-dom";
+
 import { useAuth } from "../context/AuthContext";
 
 function ProtectedRoute() {
-    const { isAuthenticated } = useAuth();
+    const {
+        isAuthenticated,
+        isInitializing,
+    } = useAuth();
 
-    return isAuthenticated
-        ? <Outlet />
-        : <Navigate to="/login" replace />;
+    const location = useLocation();
+
+    if (isInitializing) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-center text-slate-400">
+                Restoring your session...
+            </div>
+        );
+    }
+
+    if (!isAuthenticated) {
+        return (
+            <Navigate
+                to="/login"
+                replace
+                state={{ from: location }}
+            />
+        );
+    }
+
+    return <Outlet />;
 }
 
 export default ProtectedRoute;

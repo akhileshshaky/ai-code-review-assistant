@@ -1,104 +1,132 @@
 
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+    Link,
+    useLocation,
+    useNavigate,
+} from "react-router-dom";
+
 import { useAuth } from "../context/AuthContext";
 import PasswordInput from "../components/PasswordInput";
+import { BrandLogo, IconAlert } from "../components/Icons";
+import api from "../services/api";
 
 function Login() {
+    const { login } = useAuth();
+
     const navigate = useNavigate();
     const location = useLocation();
-    const { login } = useAuth();
+
+    const registrationMessage =
+        location.state?.registrationMessage || "";
 
     const [formData, setFormData] = useState({
         email: "",
         password: "",
     });
 
-    const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
 
-    const successMessage = location.state?.message;
-
-    const handleChange = (e) => {
+    const handleChange = (event) => {
         setFormData((previous) => ({
             ...previous,
-            [e.target.name]: e.target.value,
+            [event.target.name]: event.target.value,
         }));
+
+        setError("");
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+
+        setLoading(true);
         setError("");
 
-        if (!formData.email.trim() || !formData.password) {
+        if (
+            !formData.email.trim() ||
+            !formData.password
+        ) {
             setError("Email and password are required.");
+            setLoading(false);
             return;
         }
 
         try {
-            setLoading(true);
-
-            const response = await fetch("/api/auth/login", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    email: formData.email.trim(),
-                    password: formData.password,
-                }),
+            const data = await api.login({
+                email: formData.email.trim().toLowerCase(),
+                password: formData.password,
             });
 
-            const data = await response.json();
-
-            if (!response.ok) {
+            if (!data?.token) {
                 throw new Error(
-                    data.message || "Invalid email or password."
-                );
-            }
-
-            if (!data.token) {
-                throw new Error(
-                    "Login response did not contain a JWT token."
+                    "Login response did not contain an authentication token."
                 );
             }
 
             login(data);
-            navigate("/dashboard", { replace: true });
+
+            const destination =
+                location.state?.from?.pathname || "/dashboard";
+
+            navigate(destination, {
+                replace: true,
+            });
         } catch (err) {
-            setError(err.message || "Unable to connect to server.");
+            setError(
+                err.message ||
+                "Unable to sign in. Please try again."
+            );
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <main className="flex min-h-[100svh] w-full items-center justify-center overflow-y-auto bg-slate-950 px-3 py-6 sm:px-5 sm:py-10">
-            <div className="my-auto w-full min-w-0 max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl sm:p-6 md:p-8">
-                <div className="mb-6 text-center sm:mb-8">
-                    <h1 className="break-words text-2xl font-bold text-violet-400 sm:text-3xl">
-                        CodeReview AI
+        <div className="bg-subtle-grid flex min-h-screen w-full items-center justify-center bg-[#0B0D12] px-4 py-10">
+            <div className="w-full max-w-md rounded-2xl border border-[#232A38] bg-[#121620] p-7 shadow-2xl shadow-black/50 sm:p-8">
+
+                <div className="flex flex-col items-center text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#6366F1] text-white shadow-lg shadow-indigo-500/30">
+                        <BrandLogo className="h-6 w-6" />
+                    </div>
+
+                    <h1 className="mt-4 text-xl font-bold tracking-tight text-white">
+                        Sign in to CodePulse AI
                     </h1>
 
-                    <p className="mt-2 text-sm leading-6 text-slate-400 sm:text-base">
-                        Welcome back! Login to your account.
+                    <p className="mt-1 text-xs text-slate-400">
+                        AI-powered code reviews, security insights, and project analytics.
                     </p>
                 </div>
 
-                {successMessage && (
-                    <p
+                {registrationMessage && (
+                    <div
                         role="status"
-                        className="mb-5 break-words rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm leading-6 text-green-400"
+                        className="mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300"
                     >
-                        {successMessage}
-                    </p>
+                        {registrationMessage}
+                    </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-                    <div className="min-w-0">
+                {error && (
+                    <div
+                        role="alert"
+                        className="mt-5 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
+                    >
+                        <IconAlert className="h-4 w-4 shrink-0" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                <form
+                    onSubmit={handleSubmit}
+                    className="mt-6 space-y-4"
+                >
+                    <div>
                         <label
                             htmlFor="email"
-                            className="mb-2 block text-sm font-medium text-slate-300"
+                            className="mb-1.5 block text-xs font-medium text-slate-300"
                         >
                             Email Address
                         </label>
@@ -109,17 +137,17 @@ function Login() {
                             name="email"
                             value={formData.email}
                             onChange={handleChange}
+                            placeholder="you@example.com"
                             autoComplete="email"
                             required
-                            placeholder="Enter your email"
-                            className="block min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-3 text-sm text-white outline-none transition focus:border-violet-500 sm:px-4 sm:text-base"
+                            className="w-full rounded-lg border border-[#232A38] bg-[#0B0D12] px-3.5 py-2.5 text-sm text-white placeholder-slate-600 outline-none transition focus:border-[#6366F1]"
                         />
                     </div>
 
-                    <div className="min-w-0">
+                    <div>
                         <label
                             htmlFor="password"
-                            className="mb-2 block text-sm font-medium text-slate-300"
+                            className="mb-1.5 block text-xs font-medium text-slate-300"
                         >
                             Password
                         </label>
@@ -129,42 +157,34 @@ function Login() {
                             name="password"
                             value={formData.password}
                             onChange={handleChange}
+                            placeholder="Enter your password"
                             autoComplete="current-password"
                             required
-                            placeholder="Enter your password"
-                            className="block min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-3 text-sm text-white outline-none transition focus:border-violet-500 sm:px-4 sm:text-base"
+                            className="w-full rounded-lg border border-[#232A38] bg-[#0B0D12] px-3.5 py-2.5 text-sm text-white placeholder-slate-600 outline-none transition focus:border-[#6366F1]"
                         />
                     </div>
-
-                    {error && (
-                        <p
-                            role="alert"
-                            className="break-words rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm leading-6 text-red-400"
-                        >
-                            {error}
-                        </p>
-                    )}
 
                     <button
                         type="submit"
                         disabled={loading}
-                        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+                        className="w-full rounded-lg bg-[#6366F1] py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:bg-[#4F46E5] disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {loading ? "Logging in..." : "Login"}
+                        {loading ? "Signing in..." : "Sign In"}
                     </button>
                 </form>
 
-                <p className="mt-6 text-center text-sm leading-6 text-slate-400 sm:text-base">
-                    Don't have an account?{" "}
+                <p className="mt-6 text-center text-xs text-slate-400">
+                    Don&apos;t have an account?{" "}
                     <Link
                         to="/register"
-                        className="font-medium text-violet-400 hover:text-violet-300"
+                        className="font-semibold text-indigo-400 hover:text-indigo-300"
                     >
-                        Register
+                        Create one
                     </Link>
                 </p>
+
             </div>
-        </main>
+        </div>
     );
 }
 

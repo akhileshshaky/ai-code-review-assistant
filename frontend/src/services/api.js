@@ -4,11 +4,15 @@ const BASE_URL = "/api";
 async function request(endpoint, options = {}) {
     const token = localStorage.getItem("token");
 
+    const isFormData = options.body instanceof FormData;
+
     const headers = {
-        ...(options.body instanceof FormData
-            ? {}
-            : { "Content-Type": "application/json" }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(!isFormData && options.body
+            ? { "Content-Type": "application/json" }
+            : {}),
+        ...(token
+            ? { Authorization: `Bearer ${token}` }
+            : {}),
         ...options.headers,
     };
 
@@ -18,11 +22,32 @@ async function request(endpoint, options = {}) {
     });
 
     const contentType = response.headers.get("content-type");
-    const data = contentType?.includes("application/json")
-        ? await response.json()
-        : null;
+    let data = null;
+
+    if (contentType?.includes("application/json")) {
+        data = await response.json();
+    } else if (response.status !== 204) {
+        const responseText = await response.text();
+
+        data = responseText
+            ? { message: responseText }
+            : null;
+    }
 
     if (!response.ok) {
+        const isPublicAuthEndpoint =
+            endpoint === "/auth/login" ||
+            endpoint === "/auth/register";
+
+        if (
+            response.status === 401 &&
+            !isPublicAuthEndpoint
+        ) {
+            window.dispatchEvent(
+                new Event("auth:unauthorized")
+            );
+        }
+
         throw new Error(
             data?.message ||
             data?.error ||
@@ -34,6 +59,24 @@ async function request(endpoint, options = {}) {
 }
 
 const api = {
+    // ==========================================
+    // AUTHENTICATION
+    // ==========================================
+
+    login(credentials) {
+        return request("/auth/login", {
+            method: "POST",
+            body: JSON.stringify(credentials),
+        });
+    },
+
+    register(userData) {
+        return request("/auth/register", {
+            method: "POST",
+            body: JSON.stringify(userData),
+        });
+    },
+
     getCurrentUser() {
         return request("/auth/me");
     },
@@ -52,11 +95,76 @@ const api = {
         });
     },
 
+    // ==========================================
+    // DASHBOARD
+    // ==========================================
+
     getDashboardStats() {
         return request("/dashboard/stats");
     },
 
-    // Review History APIs
+    // ==========================================
+    // PROJECT MANAGEMENT
+    // ==========================================
+
+    getProjects() {
+        return request("/projects");
+    },
+
+    getProject(projectId) {
+        return request(
+            `/projects/${encodeURIComponent(projectId)}`
+        );
+    },
+
+    deleteProject(projectId) {
+        return request(
+            `/projects/${encodeURIComponent(projectId)}`,
+            {
+                method: "DELETE",
+            }
+        );
+    },
+
+    // ==========================================
+    // FILE UPLOAD
+    // ==========================================
+
+    uploadFile(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        return request("/files/upload", {
+            method: "POST",
+            body: formData,
+        });
+    },
+
+    uploadProject(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        return request("/files/upload-project", {
+            method: "POST",
+            body: formData,
+        });
+    },
+
+    // ==========================================
+    // AI CODE REVIEW
+    // ==========================================
+
+    analyzeCode(code) {
+        return request("/reviews/analyze", {
+            method: "POST",
+            body: JSON.stringify({ code }),
+        });
+    },
+
+    // ==========================================
+    // REVIEW HISTORY
+    // ==========================================
+
     getReviewHistory(page = 0, size = 10) {
         return request(
             `/reviews?page=${page}&size=${size}`
@@ -64,7 +172,9 @@ const api = {
     },
 
     getReviewDetails(reviewId) {
-        return request(`/reviews/${reviewId}`);
+        return request(
+            `/reviews/${encodeURIComponent(reviewId)}`
+        );
     },
 };
 
