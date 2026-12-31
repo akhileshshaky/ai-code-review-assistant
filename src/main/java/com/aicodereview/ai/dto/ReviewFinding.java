@@ -1,3 +1,4 @@
+
 package com.aicodereview.ai.dto;
 
 public record ReviewFinding(
@@ -6,6 +7,9 @@ public record ReviewFinding(
         String title,
         String description,
         String suggestedFix,
-        String correctedCode
+        String correctedCode,
+        String filePath,
+        Integer lineNumber,
+        String evidence
 ) {
 }

@@ -161,6 +161,16 @@ const api = {
         });
     },
 
+
+    analyzeProject(projectId) {
+        return request(
+            `/reviews/projects/${encodeURIComponent(projectId)}/analyze`,
+            {
+                method: "POST",
+            }
+        );
+    },
+
     // ==========================================
     // REVIEW HISTORY
     // ==========================================

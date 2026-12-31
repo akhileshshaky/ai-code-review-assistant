@@ -44,6 +44,8 @@ public class ProjectZipStorageService {
 
     private static final int BUFFER_SIZE = 8192;
 
+    private static final int MAX_FILENAME_LENGTH = 255;
+
     private final Path projectDirectory;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
@@ -79,10 +81,11 @@ public class ProjectZipStorageService {
             );
         }
 
-        String originalName = archive.getOriginalFilename();
+        String safeFilename = sanitizeFilename(
+                archive.getOriginalFilename()
+        );
 
-        if (originalName == null
-                || !originalName.toLowerCase(Locale.ROOT)
+        if (!safeFilename.toLowerCase(Locale.ROOT)
                 .endsWith(".zip")) {
 
             throw new IllegalArgumentException(
@@ -90,14 +93,29 @@ public class ProjectZipStorageService {
             );
         }
 
+        String projectName = safeFilename.replaceFirst(
+                "(?i)\\.zip$",
+                ""
+        );
+
+        if (projectName.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Invalid project filename."
+            );
+        }
+
+        if (safeFilename.length() > MAX_FILENAME_LENGTH
+                || projectName.length() > MAX_FILENAME_LENGTH) {
+
+            throw new IllegalArgumentException(
+                    "Project filename must not exceed 255 characters."
+            );
+        }
+
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Authenticated user not found."
                 ));
-
-        String safeFilename = Path.of(originalName)
-                .getFileName()
-                .toString();
 
         String projectId = UUID.randomUUID().toString();
 
@@ -136,18 +154,38 @@ public class ProjectZipStorageService {
                         );
                     }
 
-                    if (entry.isDirectory()) {
-                        zip.closeEntry();
-                        continue;
-                    }
-
                     String entryName = entry.getName()
                             .replace('\\', '/');
+
+                    if (entryName.isBlank()
+                            || entryName.startsWith("/")
+                            || entryName.matches("^[A-Za-z]:.*")) {
+
+                        throw new IllegalArgumentException(
+                                "ZIP contains an unsafe file path."
+                        );
+                    }
+
+                    boolean directoryEntry = entry.isDirectory();
+
+                    String pathName = directoryEntry
+                            && entryName.endsWith("/")
+                            ? entryName.substring(
+                            0,
+                            entryName.length() - 1
+                    )
+                            : entryName;
+
+                    if (pathName.isBlank()) {
+                        throw new IllegalArgumentException(
+                                "ZIP contains an invalid file path."
+                        );
+                    }
 
                     Path relative;
 
                     try {
-                        relative = Path.of(entryName).normalize();
+                        relative = Path.of(pathName).normalize();
                     } catch (InvalidPathException exception) {
                         throw new IllegalArgumentException(
                                 "ZIP contains an invalid file path.",
@@ -155,10 +193,18 @@ public class ProjectZipStorageService {
                         );
                     }
 
+                    boolean containsTraversal = false;
+
+                    for (Path part : Path.of(pathName)) {
+                        if (part.toString().equals("..")) {
+                            containsTraversal = true;
+                            break;
+                        }
+                    }
+
                     if (relative.isAbsolute()
                             || relative.startsWith("..")
-                            || entryName.startsWith("/")
-                            || entryName.matches("^[A-Za-z]:.*")) {
+                            || containsTraversal) {
 
                         throw new IllegalArgumentException(
                                 "ZIP contains an unsafe file path."
@@ -168,8 +214,11 @@ public class ProjectZipStorageService {
                     String normalizedName = relative.toString()
                             .replace('\\', '/');
 
+                    String duplicateCheckName =
+                            normalizedName.toLowerCase(Locale.ROOT);
+
                     if (normalizedName.isBlank()
-                            || !processedPaths.add(normalizedName)) {
+                            || !processedPaths.add(duplicateCheckName)) {
 
                         throw new IllegalArgumentException(
                                 "ZIP contains an invalid or duplicate file path."
@@ -187,29 +236,31 @@ public class ProjectZipStorageService {
                     }
 
                     boolean javaSource =
-                            relative.getFileName() != null
+                            !directoryEntry
+                                    && relative.getFileName() != null
                                     && relative.getFileName()
                                     .toString()
                                     .toLowerCase(Locale.ROOT)
                                     .endsWith(".java")
                                     && !isIgnoredPath(relative);
 
-                    Path javaOutput = null;
-
-                    if (javaSource) {
-                        javaOutput = output;
-                        Files.createDirectories(
-                                javaOutput.getParent()
-                        );
+                    if (directoryEntry) {
+                        if (!isIgnoredPath(relative)) {
+                            Files.createDirectories(output);
+                        }
+                    } else if (javaSource) {
+                        Files.createDirectories(output.getParent());
                     }
 
                     long entryBytes = 0;
 
-                    OutputStream fileOutput = javaSource
-                            ? Files.newOutputStream(javaOutput)
-                            : OutputStream.nullOutputStream();
+                    OutputStream fileOutput =
+                            javaSource && !directoryEntry
+                                    ? Files.newOutputStream(output)
+                                    : OutputStream.nullOutputStream();
 
-                    try (fileOutput) {
+                    try (OutputStream outputStream = fileOutput) {
+
                         int read;
 
                         while ((read = zip.read(buffer)) != -1) {
@@ -231,7 +282,20 @@ public class ProjectZipStorageService {
                                 );
                             }
 
-                            fileOutput.write(buffer, 0, read);
+                            if (javaSource) {
+                                for (int index = 0;
+                                     index < read;
+                                     index++) {
+
+                                    if (buffer[index] == 0) {
+                                        throw new IllegalArgumentException(
+                                                "Binary content is not supported in Java source files."
+                                        );
+                                    }
+                                }
+                            }
+
+                            outputStream.write(buffer, 0, read);
                         }
                     }
 
@@ -255,12 +319,8 @@ public class ProjectZipStorageService {
                 );
             }
 
-            String projectName = safeFilename.replaceFirst(
-                    "(?i)\\.zip$",
-                    ""
-            );
-
             Project project = new Project();
+
             project.setProjectId(projectId);
             project.setProjectName(projectName);
             project.setOriginalFilename(safeFilename);
@@ -281,10 +341,12 @@ public class ProjectZipStorageService {
             );
 
         } catch (IllegalArgumentException exception) {
+
             deleteDirectory(destinationRoot);
             throw exception;
 
         } catch (ZipException exception) {
+
             deleteDirectory(destinationRoot);
 
             throw new IllegalArgumentException(
@@ -293,6 +355,7 @@ public class ProjectZipStorageService {
             );
 
         } catch (IOException exception) {
+
             deleteDirectory(destinationRoot);
 
             throw new IllegalStateException(
@@ -301,9 +364,39 @@ public class ProjectZipStorageService {
             );
 
         } catch (RuntimeException exception) {
+
             deleteDirectory(destinationRoot);
             throw exception;
         }
+    }
+
+    private String sanitizeFilename(String originalName) {
+
+        if (originalName == null || originalName.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Invalid project filename."
+            );
+        }
+
+        String normalizedName = originalName.replace('\\', '/');
+
+        String filename = normalizedName.substring(
+                normalizedName.lastIndexOf('/') + 1
+        );
+
+        if (filename.isBlank()
+                || filename.equals(".")
+                || filename.equals("..")
+                || filename.chars().anyMatch(
+                Character::isISOControl
+        )) {
+
+            throw new IllegalArgumentException(
+                    "Invalid project filename."
+            );
+        }
+
+        return filename;
     }
 
     private boolean isIgnoredPath(Path relative) {

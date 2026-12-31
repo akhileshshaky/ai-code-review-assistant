@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+
 import {
     IconAlert,
     IconArrowRight,
@@ -18,22 +19,26 @@ function assessmentBadge(assessment) {
         case "GOOD":
             return {
                 label: "Passed",
-                cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+                className: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
+                dot: "bg-emerald-400",
             };
         case "NEEDS_IMPROVEMENT":
             return {
                 label: "Needs Fix",
-                cls: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+                className: "border-amber-500/20 bg-amber-500/10 text-amber-400",
+                dot: "bg-amber-400",
             };
         case "POOR":
             return {
                 label: "Critical",
-                cls: "bg-red-500/15 text-red-300 border-red-500/30",
+                className: "border-red-500/20 bg-red-500/10 text-red-400",
+                dot: "bg-red-400",
             };
         default:
             return {
                 label: assessment || "Reviewed",
-                cls: "bg-slate-500/15 text-slate-300 border-slate-500/30",
+                className: "border-slate-500/20 bg-slate-500/10 text-slate-400",
+                dot: "bg-slate-400",
             };
     }
 }
@@ -44,9 +49,7 @@ function formatRelative(dateStr) {
     const date = new Date(dateStr);
     if (Number.isNaN(date.getTime())) return "—";
 
-    const diffMin = Math.floor(
-        (Date.now() - date.getTime()) / 60000
-    );
+    const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
 
     if (diffMin < 1) return "Just now";
     if (diffMin < 60) return `${diffMin}m ago`;
@@ -54,122 +57,52 @@ function formatRelative(dateStr) {
     const diffHr = Math.floor(diffMin / 60);
     if (diffHr < 24) return `${diffHr}h ago`;
 
+    const diffDays = Math.floor(diffHr / 24);
+    if (diffDays < 7) return `${diffDays}d ago`;
+
     return date.toLocaleDateString("en-IN", {
         day: "numeric",
         month: "short",
+        year: "numeric",
     });
 }
 
-function getLocalDateKey(date) {
+function dateKey(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
-
     return `${year}-${month}-${day}`;
 }
 
-function DonutChart({ good, needs, poor, total }) {
-    const radius = 52;
-    const circumference = 2 * Math.PI * radius;
-    const safeTotal = total > 0 ? total : 1;
-
-    const segments = [
-        { label: "Good", count: good, color: "#10B981" },
-        { label: "Needs Fix", count: needs, color: "#F59E0B" },
-        { label: "Poor / Critical", count: poor, color: "#EF4444" },
-    ];
-
-    let offset = 0;
-
+function Panel({ children, className = "" }) {
     return (
-        <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative h-36 w-36 shrink-0">
-                <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
-                    <circle
-                        cx="70"
-                        cy="70"
-                        r={radius}
-                        fill="none"
-                        stroke="#1E2433"
-                        strokeWidth="14"
-                    />
+        <section
+            className={`rounded-xl border border-[#262626] bg-[#0d0d0d] ${className}`}
+        >
+            {children}
+        </section>
+    );
+}
 
-                    {total > 0 &&
-                        segments.map((segment) => {
-                            const fraction = segment.count / safeTotal;
-                            const dash = fraction * circumference;
-
-                            const element = (
-                                <circle
-                                    key={segment.label}
-                                    cx="70"
-                                    cy="70"
-                                    r={radius}
-                                    fill="none"
-                                    stroke={segment.color}
-                                    strokeWidth="14"
-                                    strokeDasharray={`${dash} ${circumference}`}
-                                    strokeDashoffset={-offset}
-                                    strokeLinecap="butt"
-                                />
-                            );
-
-                            offset += dash;
-                            return element;
-                        })}
-                </svg>
-
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-2xl font-bold text-white">
-                        {total}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                        Reviews
-                    </span>
-                </div>
+function PanelHeading({ title, description, action }) {
+    return (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 className="text-[14px] font-semibold tracking-tight text-white">
+                    {title}
+                </h2>
+                {description && (
+                    <p className="mt-1 text-xs text-[#777]">
+                        {description}
+                    </p>
+                )}
             </div>
-
-            <div className="w-full space-y-3">
-                {segments.map((segment) => {
-                    const percentage =
-                        total > 0
-                            ? Math.round((segment.count / total) * 100)
-                            : 0;
-
-                    return (
-                        <div
-                            key={segment.label}
-                            className="flex items-center justify-between text-xs"
-                        >
-                            <div className="flex items-center gap-2.5">
-                                <span
-                                    className="h-2.5 w-2.5 rounded-full"
-                                    style={{
-                                        backgroundColor: segment.color,
-                                    }}
-                                />
-                                <span className="text-slate-300">
-                                    {segment.label}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 tabular-nums">
-                                <span className="font-semibold text-white">
-                                    {segment.count}
-                                </span>
-                                <span className="w-8 text-right text-slate-500">
-                                    {percentage}%
-                                </span>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
+            {action}
         </div>
     );
 }
 
-function ActivityAreaChart({ reviews }) {
+function ActivityChart({ reviews }) {
     const buckets = useMemo(() => {
         const map = new Map();
 
@@ -177,16 +110,12 @@ function ActivityAreaChart({ reviews }) {
             const date = new Date();
             date.setDate(date.getDate() - i);
 
-            const key = getLocalDateKey(date);
-            const label = date.toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-            });
-
-            map.set(key, {
-                key,
-                label,
-                count: 0,
+            map.set(dateKey(date), {
+                key: dateKey(date),
+                label: date.toLocaleDateString("en-IN", {
+                    weekday: "short",
+                }),
+                reviews: 0,
                 issues: 0,
             });
         }
@@ -194,172 +123,277 @@ function ActivityAreaChart({ reviews }) {
         reviews.forEach((review) => {
             if (!review.createdAt) return;
 
-            const reviewDate = new Date(review.createdAt);
+            const date = new Date(review.createdAt);
+            if (Number.isNaN(date.getTime())) return;
 
-            if (Number.isNaN(reviewDate.getTime())) return;
+            const entry = map.get(dateKey(date));
+            if (!entry) return;
 
-            const key = getLocalDateKey(reviewDate);
-
-            if (map.has(key)) {
-                const entry = map.get(key);
-                entry.count += 1;
-                entry.issues += Number(review.findingCount || 0);
-            }
+            entry.reviews += 1;
+            entry.issues += Number(review.findingCount || 0);
         });
 
         return Array.from(map.values());
     }, [reviews]);
 
     const maxValue = Math.max(
-        1,
-        ...buckets.map((bucket) =>
-            Math.max(bucket.count, bucket.issues)
+        4,
+        ...buckets.map((item) => Math.max(item.reviews, item.issues))
+    );
+
+    const chartHeight = 170;
+    const chartWidth = 680;
+    const left = 8;
+    const right = 12;
+    const top = 12;
+    const bottom = 12;
+
+    const points = buckets.map((item, index) => {
+        const x =
+            left +
+            (index / Math.max(1, buckets.length - 1)) *
+            (chartWidth - left - right);
+
+        const y =
+            chartHeight -
+            bottom -
+            (item.reviews / maxValue) *
+            (chartHeight - top - bottom);
+
+        return { x, y, ...item };
+    });
+
+    const line = points
+        .map(
+            (point, index) =>
+                `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
         )
-    );
+        .join(" ");
 
-    const width = 560;
-    const height = 180;
-    const paddingX = 26;
-    const paddingY = 18;
-
-    const toCoordinates = (values) =>
-        values.map((value, index) => {
-            const x =
-                paddingX +
-                (index / (buckets.length - 1)) *
-                (width - paddingX * 2);
-
-            const y =
-                height -
-                paddingY -
-                (value / maxValue) *
-                (height - paddingY * 2);
-
-            return [x, y];
-        });
-
-    const reviewPoints = toCoordinates(
-        buckets.map((bucket) => bucket.count)
-    );
-
-    const issuePoints = toCoordinates(
-        buckets.map((bucket) => bucket.issues)
-    );
-
-    const linePath = (points) =>
-        points
-            .map(
-                (point, index) =>
-                    `${index === 0 ? "M" : "L"}${point[0]},${point[1]}`
-            )
-            .join(" ");
-
-    const areaPath = (points) =>
-        `${linePath(points)} L${points[points.length - 1][0]},${height - paddingY} L${points[0][0]},${height - paddingY} Z`;
+    const area = `${line} L ${points[points.length - 1].x} ${
+        chartHeight - bottom
+    } L ${points[0].x} ${chartHeight - bottom} Z`;
 
     return (
-        <div className="w-full overflow-x-auto">
-            <svg
-                viewBox={`0 0 ${width} ${height + 24}`}
-                className="h-52 w-full min-w-[320px]"
-            >
-                <defs>
-                    <linearGradient
-                        id="indigoGrad"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                    >
-                        <stop
-                            offset="0%"
-                            stopColor="#6366F1"
-                            stopOpacity="0.38"
-                        />
-                        <stop
-                            offset="100%"
-                            stopColor="#6366F1"
-                            stopOpacity="0.01"
-                        />
-                    </linearGradient>
-                </defs>
-
-                {[0, 0.5, 1].map((value) => {
-                    const y =
-                        height -
-                        paddingY -
-                        value * (height - paddingY * 2);
-
-                    return (
-                        <line
-                            key={value}
-                            x1={paddingX}
-                            x2={width - paddingX}
-                            y1={y}
-                            y2={y}
-                            stroke="#232A38"
-                            strokeDasharray="4 4"
-                        />
-                    );
-                })}
-
-                <path
-                    d={areaPath(reviewPoints)}
-                    fill="url(#indigoGrad)"
-                />
-
-                <path
-                    d={linePath(reviewPoints)}
-                    fill="none"
-                    stroke="#6366F1"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                />
-
-                <path
-                    d={linePath(issuePoints)}
-                    fill="none"
-                    stroke="#10B981"
-                    strokeWidth="2"
-                    strokeDasharray="5 4"
-                    strokeLinecap="round"
-                />
-
-                {reviewPoints.map(([x, y], index) => (
-                    <g key={buckets[index].key}>
-                        <circle
-                            cx={x}
-                            cy={y}
-                            r="3.5"
-                            fill="#6366F1"
-                            stroke="#0B0D12"
-                            strokeWidth="1.5"
-                        />
-
-                        <text
-                            x={x}
-                            y={height + 16}
-                            textAnchor="middle"
-                            fill="#64748B"
-                            fontSize="11"
-                        >
-                            {buckets[index].label}
-                        </text>
-                    </g>
-                ))}
-            </svg>
-
-            <div className="mt-2 flex items-center gap-5 text-xs text-slate-400">
+        <div className="mt-6">
+            <div className="flex flex-wrap items-center gap-5 text-[11px] text-[#888]">
                 <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-[#6366F1]" />
-                    Reviews Run
+                    <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                    Reviews run
                 </span>
-
                 <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    Issues Found
+                    Issues found
                 </span>
+            </div>
+
+            <div className="mt-4 w-full overflow-x-auto">
+                <svg
+                    viewBox={`0 0 ${chartWidth} ${chartHeight + 28}`}
+                    className="h-[190px] w-full min-w-[440px]"
+                    role="img"
+                    aria-label="Review activity over the last seven days"
+                >
+                    <defs>
+                        <linearGradient
+                            id="dashboardActivityGradient"
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                        >
+                            <stop
+                                offset="0%"
+                                stopColor="#818cf8"
+                                stopOpacity="0.22"
+                            />
+                            <stop
+                                offset="100%"
+                                stopColor="#818cf8"
+                                stopOpacity="0"
+                            />
+                        </linearGradient>
+                    </defs>
+
+                    {[0, 1, 2, 3].map((item) => {
+                        const y =
+                            top +
+                            (item / 3) *
+                            (chartHeight - top - bottom);
+
+                        return (
+                            <line
+                                key={item}
+                                x1={left}
+                                x2={chartWidth - right}
+                                y1={y}
+                                y2={y}
+                                stroke="#242424"
+                                strokeDasharray="3 5"
+                            />
+                        );
+                    })}
+
+                    <path d={area} fill="url(#dashboardActivityGradient)" />
+
+                    <path
+                        d={line}
+                        fill="none"
+                        stroke="#818cf8"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    />
+
+                    {points.map((point) => (
+                        <g key={point.key}>
+                            <circle
+                                cx={point.x}
+                                cy={point.y}
+                                r="4"
+                                fill="#818cf8"
+                                stroke="#0d0d0d"
+                                strokeWidth="2"
+                            />
+                            <text
+                                x={point.x}
+                                y={chartHeight + 20}
+                                textAnchor="middle"
+                                fill="#737373"
+                                fontSize="11"
+                            >
+                                {point.label}
+                            </text>
+                        </g>
+                    ))}
+                </svg>
+            </div>
+
+            {reviews.length === 0 && (
+                <p className="mt-1 text-center text-xs text-[#666]">
+                    Activity will appear here after your first code review.
+                </p>
+            )}
+        </div>
+    );
+}
+
+function AssessmentBreakdown({ good, needs, poor, total }) {
+    const safeTotal = total || 1;
+
+    const segments = [
+        {
+            label: "Good",
+            count: good,
+            color: "#34d399",
+        },
+        {
+            label: "Needs improvement",
+            count: needs,
+            color: "#fbbf24",
+        },
+        {
+            label: "Critical",
+            count: poor,
+            color: "#f87171",
+        },
+    ];
+
+    const radius = 48;
+    const circumference = 2 * Math.PI * radius;
+
+    let offset = 0;
+
+    return (
+        <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:justify-between">
+            <div className="relative h-36 w-36 shrink-0">
+                <svg
+                    viewBox="0 0 120 120"
+                    className="h-full w-full -rotate-90"
+                    role="img"
+                    aria-label="Review assessment distribution"
+                >
+                    <circle
+                        cx="60"
+                        cy="60"
+                        r={radius}
+                        fill="none"
+                        stroke="#252525"
+                        strokeWidth="11"
+                    />
+
+                    {total > 0 &&
+                        segments.map((segment) => {
+                            const length =
+                                (segment.count / safeTotal) * circumference;
+
+                            const element = (
+                                <circle
+                                    key={segment.label}
+                                    cx="60"
+                                    cy="60"
+                                    r={radius}
+                                    fill="none"
+                                    stroke={segment.color}
+                                    strokeWidth="11"
+                                    strokeDasharray={`${length} ${circumference}`}
+                                    strokeDashoffset={-offset}
+                                />
+                            );
+
+                            offset += length;
+                            return element;
+                        })}
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-2xl font-semibold tracking-tight text-white">
+                        {total}
+                    </span>
+                    <span className="mt-0.5 text-[10px] text-[#777]">
+                        Reviews
+                    </span>
+                </div>
+            </div>
+
+            <div className="w-full space-y-4">
+                {segments.map((segment) => {
+                    const percentage =
+                        total > 0
+                            ? Math.round((segment.count / total) * 100)
+                            : 0;
+
+                    return (
+                        <div key={segment.label}>
+                            <div className="flex items-center justify-between gap-3 text-xs">
+                                <span className="flex items-center gap-2 text-[#aaa]">
+                                    <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{
+                                            backgroundColor: segment.color,
+                                        }}
+                                    />
+                                    {segment.label}
+                                </span>
+                                <span className="font-medium tabular-nums text-white">
+                                    {segment.count}
+                                    <span className="ml-2 text-[#666]">
+                                        {percentage}%
+                                    </span>
+                                </span>
+                            </div>
+                            <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#222]">
+                                <div
+                                    className="h-full rounded-full"
+                                    style={{
+                                        width: `${percentage}%`,
+                                        backgroundColor: segment.color,
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    );
+                })}
             </div>
         </div>
     );
@@ -390,12 +424,12 @@ function Dashboard() {
         const errors = [];
 
         if (statsResult.status === "fulfilled") {
-            const statsResponse = statsResult.value;
+            const response = statsResult.value;
 
             setStats({
-                totalProjects: statsResponse?.totalProjects ?? 0,
-                completedReviews: statsResponse?.completedReviews ?? 0,
-                issuesDetected: statsResponse?.issuesDetected ?? 0,
+                totalProjects: response?.totalProjects ?? 0,
+                completedReviews: response?.completedReviews ?? 0,
+                issuesDetected: response?.issuesDetected ?? 0,
             });
         } else {
             errors.push(
@@ -407,12 +441,10 @@ function Dashboard() {
         }
 
         if (historyResult.status === "fulfilled") {
-            const historyResponse = historyResult.value;
+            const response = historyResult.value;
 
             setRecentReviews(
-                Array.isArray(historyResponse?.content)
-                    ? historyResponse.content
-                    : []
+                Array.isArray(response?.content) ? response.content : []
             );
         } else {
             errors.push(
@@ -441,219 +473,244 @@ function Dashboard() {
                 review.overallAssessment || ""
             ).toUpperCase();
 
-            if (assessment === "GOOD") {
-                good += 1;
-            } else if (assessment === "NEEDS_IMPROVEMENT") {
-                needs += 1;
-            } else if (assessment === "POOR") {
-                poor += 1;
-            }
+            if (assessment === "GOOD") good += 1;
+            else if (assessment === "NEEDS_IMPROVEMENT") needs += 1;
+            else if (assessment === "POOR") poor += 1;
         });
 
         return { good, needs, poor };
     }, [recentReviews]);
 
-    const kpiCards = [
+    const kpis = [
         {
-            label: "Total Reviews",
-            value: loading ? "—" : stats.completedReviews,
-            hint: "AI analyses completed",
+            label: "Total reviews",
+            value: stats.completedReviews,
+            description: "AI analyses completed",
             Icon: IconCode,
-            accent: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20",
+            iconClass: "text-indigo-300 bg-indigo-400/10",
         },
         {
-            label: "Good Reviews",
-            value: loading ? "—" : breakdown.good,
-            hint: `Out of latest ${recentReviews.length} reviews`,
+            label: "Good reviews",
+            value: breakdown.good,
+            description: `From latest ${recentReviews.length} reviews`,
             Icon: IconShield,
-            accent: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+            iconClass: "text-emerald-300 bg-emerald-400/10",
         },
         {
-            label: "Issues Caught",
-            value: loading ? "—" : stats.issuesDetected,
-            hint: "Bugs, security & performance",
+            label: "Issues detected",
+            value: stats.issuesDetected,
+            description: "Bugs and code quality findings",
             Icon: IconBug,
-            accent: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+            iconClass: "text-amber-300 bg-amber-400/10",
         },
         {
-            label: "Projects Uploaded",
-            value: loading ? "—" : stats.totalProjects,
-            hint: "Uploaded codebases",
+            label: "Projects",
+            value: stats.totalProjects,
+            description: "Uploaded codebases",
             Icon: IconFolder,
-            accent: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+            iconClass: "text-violet-300 bg-violet-400/10",
         },
     ];
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto w-full max-w-[1440px] space-y-7">
+
+            {/* Page heading */}
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-white">
-                        Overview
+                    <div className="mb-2 flex items-center gap-2 text-[11px] text-[#737373]">
+                        <span>Workspace</span>
+                        <span>/</span>
+                        <span className="text-[#aaa]">Overview</span>
+                    </div>
+
+                    <h1 className="text-[26px] font-semibold tracking-[-0.04em] text-white sm:text-[30px]">
+                        Dashboard
                     </h1>
 
-                    <p className="mt-1 text-sm text-slate-400">
-                        Track your code reviews, AI findings, and uploaded projects.
+                    <p className="mt-2 max-w-xl text-[13px] leading-6 text-[#858585]">
+                        Monitor your code quality, review activity, and
+                        project insights from one workspace.
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={fetchData}
-                    disabled={loading}
-                    className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-[#232A38] bg-[#121620] px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-[#333E54] hover:text-white disabled:opacity-50"
-                >
-                    <IconRefresh
-                        className={`h-3.5 w-3.5 ${
-                            loading ? "animate-spin" : ""
-                        }`}
-                    />
-                    Refresh
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={fetchData}
+                        disabled={loading}
+                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#303030] bg-[#111] px-3 text-xs font-medium text-[#bbb] transition hover:border-[#4a4a4a] hover:bg-[#181818] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <IconRefresh
+                            className={`h-3.5 w-3.5 ${
+                                loading ? "animate-spin" : ""
+                            }`}
+                        />
+                        Refresh
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => navigate("/code-review")}
+                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-indigo-400/30 bg-indigo-500 px-3.5 text-xs font-semibold text-white transition hover:bg-indigo-600"
+                    >
+                        <IconCode className="h-4 w-4" />
+                        New Review
+                    </button>
+                </div>
             </div>
 
-            {/* Error Banner */}
+            {/* Error */}
             {error && (
-                <div className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-                    <IconAlert className="h-4 w-4 shrink-0" />
+                <div className="flex items-start gap-3 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-xs leading-5 text-red-300">
+                    <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
                 </div>
             )}
 
-            {/* KPI Cards */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {kpiCards.map(
-                    ({ label, value, hint, Icon, accent }) => (
-                        <div
-                            key={label}
-                            className="rounded-2xl border border-[#232A38] bg-[#121620] p-5 transition hover:border-[#333E54]"
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-medium text-slate-400">
-                                    {label}
-                                </span>
-
-                                <span
-                                    className={`flex h-8 w-8 items-center justify-center rounded-lg border ${accent}`}
-                                >
-                                    <Icon className="h-4 w-4" />
-                                </span>
-                            </div>
-
-                            <p className="mt-3 text-3xl font-bold tracking-tight text-white tabular-nums">
-                                {value}
+            {/* KPI cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {kpis.map(({ label, value, description, Icon, iconClass }) => (
+                    <div
+                        key={label}
+                        className="group rounded-xl border border-[#262626] bg-[#0d0d0d] p-4 transition duration-200 hover:border-[#414141] hover:bg-[#101010]"
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <p className="text-xs font-medium text-[#929292]">
+                                {label}
                             </p>
+                            <span
+                                className={`flex h-8 w-8 items-center justify-center rounded-lg ${iconClass}`}
+                            >
+                                <Icon className="h-4 w-4" />
+                            </span>
+                        </div>
 
-                            <p className="mt-1.5 text-xs text-slate-500">
-                                {hint}
+                        <div className="mt-5 flex items-end justify-between gap-2">
+                            <p className="text-[30px] font-semibold leading-none tracking-[-0.04em] text-white tabular-nums">
+                                {loading ? "—" : value}
                             </p>
                         </div>
-                    )
-                )}
+
+                        <p className="mt-3 text-[11px] text-[#666]">
+                            {description}
+                        </p>
+                    </div>
+                ))}
             </div>
 
-            {/* Charts */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <div className="rounded-2xl border border-[#232A38] bg-[#121620] p-5 lg:col-span-2">
-                    <div className="mb-4">
-                        <h2 className="text-sm font-semibold text-white">
-                            Review Activity (Last 7 Days)
-                        </h2>
-
-                        <p className="text-xs text-slate-500">
-                            Activity from the latest 20 reviews
-                        </p>
-                    </div>
-
-                    <ActivityAreaChart reviews={recentReviews} />
-                </div>
-
-                <div className="rounded-2xl border border-[#232A38] bg-[#121620] p-5">
-                    <div className="mb-4">
-                        <h2 className="text-sm font-semibold text-white">
-                            Assessment Breakdown
-                        </h2>
-
-                        <p className="text-xs text-slate-500">
-                            Latest 20 reviews distribution
-                        </p>
-                    </div>
-
-                    <DonutChart
-                        good={breakdown.good}
-                        needs={breakdown.needs}
-                        poor={breakdown.poor}
-                        total={recentReviews.length}
+            {/* Analytics */}
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.65fr_1fr]">
+                <Panel className="p-5 sm:p-6">
+                    <PanelHeading
+                        title="Review activity"
+                        description="Code review activity over the last seven days"
                     />
-                </div>
+
+                    {loading ? (
+                        <div className="mt-8 flex h-[190px] items-center justify-center text-xs text-[#666]">
+                            Loading activity...
+                        </div>
+                    ) : (
+                        <ActivityChart reviews={recentReviews} />
+                    )}
+                </Panel>
+
+                <Panel className="p-5 sm:p-6">
+                    <PanelHeading
+                        title="Assessment breakdown"
+                        description="Distribution of your latest 20 reviews"
+                    />
+
+                    {loading ? (
+                        <div className="mt-8 flex h-36 items-center justify-center text-xs text-[#666]">
+                            Loading assessments...
+                        </div>
+                    ) : (
+                        <AssessmentBreakdown
+                            good={breakdown.good}
+                            needs={breakdown.needs}
+                            poor={breakdown.poor}
+                            total={recentReviews.length}
+                        />
+                    )}
+                </Panel>
             </div>
 
-            {/* Recent Reviews */}
-            <div className="rounded-2xl border border-[#232A38] bg-[#121620]">
-                <div className="flex items-center justify-between border-b border-[#232A38] px-5 py-4">
+            {/* Recent reviews */}
+            <Panel className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262626] px-5 py-4 sm:px-6">
                     <div>
-                        <h2 className="text-sm font-semibold text-white">
-                            Recent AI Reviews
+                        <h2 className="text-[14px] font-semibold text-white">
+                            Recent AI reviews
                         </h2>
-
-                        <p className="text-xs text-slate-500">
-                            Latest code analyses stored in your workspace
+                        <p className="mt-1 text-xs text-[#777]">
+                            Latest code analyses in your workspace
                         </p>
                     </div>
 
                     <button
                         type="button"
                         onClick={() => navigate("/review-history")}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-400 transition hover:text-indigo-300"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300 transition hover:text-indigo-200"
                     >
-                        View all
+                        View all reviews
                         <IconArrowRight className="h-3.5 w-3.5" />
                     </button>
                 </div>
 
                 {loading ? (
-                    <div className="p-8 text-center text-sm text-slate-400">
+                    <div className="px-6 py-12 text-center text-xs text-[#777]">
                         Loading recent reviews...
                     </div>
                 ) : recentReviews.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center p-10 text-center">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#232A38] bg-[#171C28] text-indigo-400">
+                    <div className="flex flex-col items-center px-6 py-14 text-center">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#292929] bg-[#151515] text-indigo-300">
                             <IconSparkles className="h-5 w-5" />
                         </div>
 
-                        <p className="mt-3 text-sm font-medium text-white">
+                        <h3 className="mt-4 text-sm font-semibold text-white">
                             No reviews yet
-                        </p>
+                        </h3>
 
-                        <p className="mt-1 max-w-sm text-xs text-slate-400">
-                            Paste your Java code or upload a file to get AI feedback on bugs, security, and performance.
+                        <p className="mt-2 max-w-sm text-xs leading-5 text-[#777]">
+                            Start your first code review to see AI findings,
+                            code quality insights, and review activity here.
                         </p>
 
                         <button
                             type="button"
                             onClick={() => navigate("/code-review")}
-                            className="mt-4 rounded-lg bg-[#6366F1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#4F46E5]"
+                            className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-500 px-4 text-xs font-semibold text-white transition hover:bg-indigo-600"
                         >
-                            Start First Review
+                            <IconCode className="h-4 w-4" />
+                            Start first review
                         </button>
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[600px] text-left text-sm">
+                    <div className="w-full overflow-x-auto">
+                        <table className="w-full min-w-[680px] text-left">
                             <thead>
-                            <tr className="border-b border-[#232A38]/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                <th className="px-5 py-3">Review</th>
-                                <th className="px-5 py-3">Status</th>
-                                <th className="px-5 py-3">Findings</th>
-                                <th className="px-5 py-3">Updated</th>
-                                <th className="px-5 py-3 text-right">
-                                    Action
+                            <tr className="border-b border-[#262626] bg-[#101010] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#737373]">
+                                <th className="px-5 py-3.5 sm:px-6">
+                                    Review
+                                </th>
+                                <th className="px-4 py-3.5">
+                                    Assessment
+                                </th>
+                                <th className="px-4 py-3.5">
+                                    Findings
+                                </th>
+                                <th className="px-4 py-3.5">
+                                    Last activity
+                                </th>
+                                <th className="px-5 py-3.5 text-right sm:px-6">
+                                    Details
                                 </th>
                             </tr>
                             </thead>
 
-                            <tbody className="divide-y divide-[#232A38]/60">
+                            <tbody>
                             {recentReviews.slice(0, 5).map((review) => {
                                 const badge = assessmentBadge(
                                     review.overallAssessment
@@ -662,51 +719,55 @@ function Dashboard() {
                                 return (
                                     <tr
                                         key={review.reviewId}
-                                        className="transition hover:bg-[#171C28]/70"
+                                        className="border-b border-[#202020] last:border-0 transition hover:bg-white/[0.025]"
                                     >
-                                        <td className="px-5 py-3.5">
-                                            <p className="max-w-md truncate font-medium text-slate-100">
+                                        <td className="max-w-[340px] px-5 py-4 sm:px-6">
+                                            <p className="truncate text-xs font-medium text-[#e5e5e5]">
                                                 {review.summary ||
                                                     `Code Review #${review.reviewId}`}
                                             </p>
-
-                                            <p className="text-[11px] text-slate-500 code-font">
-                                                #{review.reviewId}
+                                            <p className="mt-1.5 font-mono text-[10px] text-[#666]">
+                                                ID #{review.reviewId}
                                             </p>
                                         </td>
 
-                                        <td className="px-5 py-3.5">
+                                        <td className="px-4 py-4">
                                                 <span
-                                                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.cls}`}
+                                                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-medium ${badge.className}`}
                                                 >
+                                                    <span
+                                                        className={`h-1.5 w-1.5 rounded-full ${badge.dot}`}
+                                                    />
                                                     {badge.label}
                                                 </span>
                                         </td>
 
-                                        <td className="px-5 py-3.5 text-xs text-slate-300 tabular-nums">
-                                            {review.findingCount ?? 0}{" "}
-                                            {(review.findingCount ?? 0) === 1
-                                                ? "issue"
-                                                : "issues"}
+                                        <td className="px-4 py-4 text-xs tabular-nums text-[#aaa]">
+                                            {review.findingCount ?? 0}
                                         </td>
 
-                                        <td className="px-5 py-3.5 text-xs text-slate-400">
+                                        <td className="px-4 py-4 text-xs text-[#888]">
                                             {formatRelative(review.createdAt)}
                                         </td>
 
-                                        <td className="px-5 py-3.5 text-right">
+                                        <td className="px-5 py-4 text-right sm:px-6">
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    navigate("/review-history", {
-                                                        state: {
-                                                            selectedReviewId: review.reviewId,
-                                                        },
-                                                    })
+                                                    navigate(
+                                                        "/review-history",
+                                                        {
+                                                            state: {
+                                                                selectedReviewId:
+                                                                review.reviewId,
+                                                            },
+                                                        }
+                                                    )
                                                 }
-                                                className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                                                className="inline-flex items-center gap-1.5 rounded-md border border-[#303030] px-2.5 py-1.5 text-[10px] font-medium text-[#bbb] transition hover:border-[#555] hover:bg-[#1a1a1a] hover:text-white"
                                             >
-                                                View Details
+                                                View details
+                                                <IconArrowRight className="h-3 w-3" />
                                             </button>
                                         </td>
                                     </tr>
@@ -716,7 +777,7 @@ function Dashboard() {
                         </table>
                     </div>
                 )}
-            </div>
+            </Panel>
         </div>
     );
 }

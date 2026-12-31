@@ -1,16 +1,26 @@
+
 @import "tailwindcss";
 
 :root {
-  --bg-obsidian: #0b0d12;
-  --bg-panel: #121620;
-  --bg-elevated: #171c28;
-  --border-subtle: #232a38;
-  --border-hover: #333e54;
-  --accent-indigo: #6366f1;
-  --accent-indigo-hover: #4f46e5;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  color-scheme: dark;
+
+  --bg-obsidian: #090b10;
+  --bg-panel: #10141d;
+  --bg-elevated: #151b27;
+  --bg-soft: #1a2130;
+
+  --border-subtle: #222a39;
+  --border-hover: #354158;
+
+  --accent-indigo: #7778ff;
+  --accent-indigo-hover: #6667f2;
+
+  --text-primary: #eef1f8;
+  --text-secondary: #9aa5b8;
+  --text-muted: #69758a;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
 *,
@@ -25,7 +35,6 @@ html {
   min-height: 100%;
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
-  color-scheme: dark;
 }
 
 body {
@@ -33,10 +42,11 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--bg-obsidian);
-  color: var(--text-primary);
   overflow-x: clip;
+  background: var(--bg-obsidian);
+  color: var(--text-primary);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+  BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -77,48 +87,213 @@ h6 {
   overflow-wrap: break-word;
 }
 
-/* Crisp dark scrollbar */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(129, 140, 248, 0.9);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(99, 102, 241, 0.32);
+  color: #fff;
+}
+
+/* Scrollbar */
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0d12;
+  background: #0a0d13;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232a38;
-  border-radius: 9999px;
+  border: 2px solid #0a0d13;
+  border-radius: 999px;
+  background: #30394b;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #46536a;
 }
 
-/* Monospace code font utility */
+/* Typography */
+
 .code-font {
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace,
+  SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Subtle dot/grid background for auth & header feel */
+/* Background */
+
 .bg-subtle-grid {
   background-image:
-          radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.08), transparent 40%),
-          radial-gradient(circle at 80% 0%, rgba(16, 185, 129, 0.06), transparent 35%);
+          radial-gradient(
+                  circle at 18% 12%,
+                  rgba(99, 102, 241, 0.12),
+                  transparent 35%
+          ),
+          radial-gradient(
+                  circle at 85% 5%,
+                  rgba(56, 189, 248, 0.06),
+                  transparent 32%
+          );
 }
 
-@media (max-width: 374px) {
-  html { font-size: 14px; }
+/* Shared application layout */
+
+.cp-shell {
+  background:
+          radial-gradient(
+                  ellipse at 70% -20%,
+                  rgba(70, 78, 150, 0.09),
+                  transparent 42%
+          ),
+          var(--bg-obsidian);
 }
 
-@media (min-width: 375px) and (max-width: 639px) {
-  html { font-size: 15px; }
+.cp-sidebar {
+  background: rgba(13, 16, 24, 0.97) !important;
+  border-color: rgba(42, 51, 69, 0.8) !important;
 }
 
-@media (min-width: 640px) {
-  html { font-size: 16px; }
+.cp-brand {
+  border-color: rgba(42, 51, 69, 0.75) !important;
 }
+
+.cp-nav-link {
+  position: relative;
+  min-height: 42px;
+}
+
+.cp-nav-active {
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.14);
+}
+
+.cp-nav-active::before {
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: #818cf8;
+  content: "";
+}
+
+.cp-engine-card {
+  background: linear-gradient(
+          145deg,
+          rgba(25, 32, 47, 0.9),
+          rgba(17, 22, 32, 0.9)
+  ) !important;
+}
+
+.cp-topbar {
+  border-color: rgba(42, 51, 69, 0.75) !important;
+  background: rgba(9, 11, 16, 0.86) !important;
+}
+
+.cp-search-trigger kbd {
+  letter-spacing: -0.04em;
+}
+
+.cp-content {
+  animation: cp-enter 0.28s ease-out both;
+}
+
+@keyframes cp-enter {
+  from {
+    opacity: 0.55;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Existing page component styling */
+
+[class*="rounded-2xl"][class*="border-[#232A38]"] {
+  border-color: rgba(43, 53, 72, 0.82) !important;
+  background-color: rgba(17, 22, 32, 0.92) !important;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.1);
+}
+
+[class*="rounded-xl"][class*="border-[#232A38]"] {
+  border-color: rgba(43, 53, 72, 0.78) !important;
+}
+
+[class*="bg-[#0B0D12]"] {
+  background-color: #0a0d13 !important;
+}
+
+[class*="bg-[#0F1219]"] {
+  background-color: #0e121b !important;
+}
+
+[class*="bg-[#121620]"] {
+  background-color: #111722 !important;
+}
+
+[class*="bg-[#171C28]"] {
+  background-color: #182031 !important;
+}
+
+/* Form controls */
+
+input:not([type="file"]),
+textarea,
+select {
+  border-color: #2a3447 !important;
+  background-color: #0c111a !important;
+  color: #edf1f9 !important;
+}
+
+input:not([type="file"]):focus,
+textarea:focus,
+select:focus {
+  border-color: #7778ff !important;
+  box-shadow: 0 0 0 3px rgba(119, 120, 255, 0.12) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #68758a !important;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Authentication screens */
+
+.bg-subtle-grid > div[class*="max-w-md"] {
+  border-color: rgba(49, 59, 80, 0.9) !important;
+  background: linear-gradient(
+          155deg,
+          rgba(20, 26, 39, 0.98),
+          rgba(13, 17, 26, 0.98)
+  ) !important;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.42) !important;
+}
+
+/* Responsive */
+
+@media (max-width: 767px) {
+  .cp-content {
+    padding-top: 1.25rem;
+  }
+}
+
+/* Accessibility */
 
 @media (prefers-reduced-motion: reduce) {
   *,

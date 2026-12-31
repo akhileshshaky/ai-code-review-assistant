@@ -1,5 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import api from "../services/api";
+
 import {
     IconAlert,
     IconCheck,
@@ -11,23 +14,35 @@ import {
 } from "../components/Icons";
 
 const severityStyles = {
-    CRITICAL: "bg-red-500/15 text-red-300 border-red-500/30",
-    HIGH: "bg-orange-500/15 text-orange-300 border-orange-500/30",
-    MEDIUM: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-    LOW: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    CRITICAL: "border-red-500/20 bg-red-500/10 text-red-400",
+    HIGH: "border-orange-500/20 bg-orange-500/10 text-orange-400",
+    MEDIUM: "border-amber-500/20 bg-amber-500/10 text-amber-400",
+    LOW: "border-sky-500/20 bg-sky-500/10 text-sky-400",
 };
 
 const categoryStyles = {
     BUG: "text-red-400",
-    SECURITY: "text-purple-300",
-    PERFORMANCE: "text-amber-300",
-    CODE_QUALITY: "text-emerald-300",
+    SECURITY: "text-purple-400",
+    PERFORMANCE: "text-amber-400",
+    CODE_QUALITY: "text-emerald-400",
 };
 
 const assessmentBadge = {
-    GOOD: { label: "Good Quality", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", score: 92 },
-    NEEDS_IMPROVEMENT: { label: "Needs Improvement", cls: "bg-amber-500/15 text-amber-300 border-amber-500/30", score: 68 },
-    POOR: { label: "Critical Issues", cls: "bg-red-500/15 text-red-300 border-red-500/30", score: 42 },
+    GOOD: {
+        label: "Good Quality",
+        cls: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
+        score: 92,
+    },
+    NEEDS_IMPROVEMENT: {
+        label: "Needs Improvement",
+        cls: "border-amber-500/20 bg-amber-500/10 text-amber-400",
+        score: 68,
+    },
+    POOR: {
+        label: "Critical Issues",
+        cls: "border-red-500/20 bg-red-500/10 text-red-400",
+        score: 42,
+    },
 };
 
 const SAMPLE_JAVA = `public class PaymentService {
@@ -40,425 +55,601 @@ const SAMPLE_JAVA = `public class PaymentService {
     }
 }`;
 
+const MAX_CODE_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILENAME_LENGTH = 255;
+
+const ALLOWED_CODE_EXTENSIONS = new Set([
+    "java", "py", "js", "ts", "jsx", "tsx",
+    "cpp", "c", "h", "html", "css", "sql",
+]);
+
+const filterTabs = [
+    ["ALL", "All"],
+    ["BUG", "Bugs"],
+    ["SECURITY", "Security"],
+    ["PERFORMANCE", "Performance"],
+    ["CODE_QUALITY", "Quality"],
+];
+
 function formatLabel(value) {
     if (!value) return "Unknown";
     return value.replace(/_/g, " ");
 }
 
+function getLanguage(fileName) {
+    if (!fileName) return "Java";
+
+    const extension = fileName.split(".").pop()?.toLowerCase();
+
+    const languages = {
+        java: "Java",
+        py: "Python",
+        js: "JavaScript",
+        jsx: "React JSX",
+        ts: "TypeScript",
+        tsx: "React TSX",
+        cpp: "C++",
+        c: "C",
+        h: "C Header",
+        html: "HTML",
+        css: "CSS",
+        sql: "SQL",
+    };
+
+    return languages[extension] || "Source Code";
+}
+
 function CodeReview() {
+    const location = useLocation();
     const fileInputRef = useRef(null);
 
-    const [code, setCode] = useState("");
-    const [fileName, setFileName] = useState("");
+    const [code, setCode] = useState(SAMPLE_JAVA);
+    const [fileName, setFileName] = useState("PaymentService.java");
+    const [projectName, setProjectName] = useState("");
     const [review, setReview] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [activeTab, setActiveTab] = useState("ALL");
     const [dismissed, setDismissed] = useState({});
-    const [copiedId, setCopiedId] = useState(null);
+    const [copied, setCopied] = useState(false);
 
-    const findings = useMemo(
-        () => (Array.isArray(review?.findings) ? review.findings : []),
-        [review]
-    );
+    useEffect(() => {
+        const selectedProject = location.state?.project;
 
-    const lineCount = code ? code.split("\n").length : 1;
-
-    const tabCounts = useMemo(() => {
-        const counts = { ALL: findings.length, BUG: 0, SECURITY: 0, PERFORMANCE: 0, CODE_QUALITY: 0 };
-        findings.forEach((f) => {
-            const cat = (f.category || "").toUpperCase();
-            if (counts[cat] !== undefined) counts[cat] += 1;
-        });
-        return counts;
-    }, [findings]);
-
-    const filteredFindings = useMemo(() => {
-        return findings.filter((f, idx) => {
-            if (dismissed[idx]) return false;
-            if (activeTab === "ALL") return true;
-            return (f.category || "").toUpperCase() === activeTab;
-        });
-    }, [findings, activeTab, dismissed]);
+        if (selectedProject) {
+            setProjectName(selectedProject.projectName || "");
+            setFileName("");
+            setCode("");
+            setReview(null);
+            setError("");
+        }
+    }, [location.state]);
 
     const handleFileSelection = async (event) => {
         const file = event.target.files?.[0];
-        if (!file) return;
+
+        if (!file) {
+            return;
+        }
+
+        setError("");
+
         try {
+            if (file.name.length > MAX_FILENAME_LENGTH) {
+                throw new Error(
+                    "Filename must not exceed 255 characters."
+                );
+            }
+
+            if (file.size === 0) {
+                throw new Error("Selected file is empty.");
+            }
+
+            if (file.size > MAX_CODE_FILE_SIZE) {
+                throw new Error(
+                    "File size must not exceed 5 MB."
+                );
+            }
+
+            const extension = file.name
+                .split(".")
+                .pop()
+                ?.toLowerCase();
+
+            if (
+                !extension ||
+                !ALLOWED_CODE_EXTENSIONS.has(extension)
+            ) {
+                throw new Error(
+                    "Unsupported file type. Please select a supported source-code file."
+                );
+            }
+
             const content = await file.text();
+
+            if (content.includes("\0")) {
+                throw new Error(
+                    "Binary files are not supported."
+                );
+            }
+
+            setProjectName("");
             setFileName(file.name);
             setCode(content);
+            setReview(null);
+            setDismissed({});
+            setActiveTab("ALL");
             setError("");
-        } catch {
-            setError("Could not read the selected file.");
+
+        } catch (err) {
+            setError(
+                err.message ||
+                "Could not read the selected file."
+            );
+        } finally {
+            event.target.value = "";
         }
     };
 
-    const handleAnalyze = async () => {
+    const handleReview = async () => {
         if (!code.trim()) {
-            setError("Please paste source code or upload a file before analyzing.");
+            setError("Please enter or upload source code first.");
             return;
         }
+
         setLoading(true);
         setError("");
+        setReview(null);
         setDismissed({});
         setActiveTab("ALL");
 
         try {
-            const response = await api.analyzeCode(code);
-            setReview(response);
+            const response = await api.post("/reviews/analyze", {
+                sourceCode: code,
+                fileName: fileName || "SourceCode",
+                projectName: projectName || null,
+            });
+
+            setReview(response.data);
         } catch (err) {
-            setError(err.message || "AI code review failed. Ensure Ollama is running.");
+            setError(
+                err.response?.data?.message ||
+                "Code review failed. Please try again."
+            );
         } finally {
             setLoading(false);
         }
     };
 
-    const handleCopy = async (value, id) => {
-        if (!value) return;
-        try {
-            await navigator.clipboard.writeText(value);
-            setCopiedId(id);
-            setTimeout(() => setCopiedId(null), 1800);
-        } catch {
-            setError("Unable to copy to clipboard.");
-        }
-    };
-
-    const handleApplyFix = (correctedCode) => {
-        if (!correctedCode) return;
-        setCode(correctedCode);
-        setFileName((prev) => (prev ? `${prev} (patched)` : "patched-code.java"));
-    };
-
     const handleReset = () => {
         setCode("");
         setFileName("");
+        setProjectName("");
         setReview(null);
         setError("");
         setDismissed({});
-        if (fileInputRef.current) fileInputRef.current.value = "";
+        setActiveTab("ALL");
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
     };
 
-    const assessment = review
-        ? assessmentBadge[(review.overallAssessment || "").toUpperCase()] || {
-        label: formatLabel(review.overallAssessment),
-        cls: "bg-slate-500/15 text-slate-300 border-slate-500/30",
-        score: 75,
-    }
-        : null;
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(code);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setError("Unable to copy source code.");
+        }
+    };
+
+    const findings = useMemo(() => {
+        const items = review?.findings || [];
+
+        return items.filter((finding) => {
+            if (dismissed[finding.id]) {
+                return false;
+            }
+
+            if (activeTab === "ALL") {
+                return true;
+            }
+
+            return finding.category === activeTab;
+        });
+    }, [review, activeTab, dismissed]);
+
+    const assessment =
+        assessmentBadge[review?.overallAssessment] ||
+        assessmentBadge.NEEDS_IMPROVEMENT;
+
+    const totalFindings = review?.findings?.length || 0;
+
+    const categoryCounts = useMemo(() => {
+        const items = review?.findings || [];
+
+        return items.reduce((counts, finding) => {
+            const category = finding.category || "CODE_QUALITY";
+            counts[category] = (counts[category] || 0) + 1;
+            return counts;
+        }, {});
+    }, [review]);
+
+    const handleDismiss = (findingId) => {
+        setDismissed((previous) => ({
+            ...previous,
+            [findingId]: true,
+        }));
+    };
+
+    const handleApplyFix = (finding) => {
+        if (!finding.suggestedFix) {
+            return;
+        }
+
+        setCode((previous) => {
+            const original = finding.originalCode;
+
+            if (original && previous.includes(original)) {
+                return previous.replace(
+                    original,
+                    finding.suggestedFix
+                );
+            }
+
+            return previous;
+        });
+
+        setReview(null);
+        setError("");
+    };
 
     return (
-        <div className="space-y-5">
-            {/* Top Action Header */}
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#232A38] bg-[#121620] p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <h1 className="text-lg font-bold text-white sm:text-xl">
-                            AI Code Review Studio
-                        </h1>
-                        {assessment && (
-                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${assessment.cls}`}>
-                Score: {assessment.score}/100 · {assessment.label}
-              </span>
-                        )}
-                    </div>
-                    <p className="mt-1 text-xs text-slate-400">
-                        Analyze Java or multi-language snippets for bugs, security leaks, performance, and maintainability.
+        <div className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold text-white">
+                        Code Review Studio
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-400">
+                        Analyze your source code and identify potential issues.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept=".java,.js,.jsx,.ts,.tsx,.py,.go,.c,.cpp,.cs,.sql,.txt"
-                        onChange={handleFileSelection}
-                        className="hidden"
-                    />
-
+                <div className="flex flex-wrap gap-2">
                     <button
                         type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#232A38] bg-[#171C28] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-[#333E54]"
-                    >
-                        <IconUpload className="h-3.5 w-3.5" />
-                        Upload File
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setCode(SAMPLE_JAVA);
-                            setFileName("PaymentService.java");
-                            setError("");
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#232A38] bg-[#171C28] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[#333E54] hover:text-white"
-                    >
-                        Load Sample
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleAnalyze}
+                        onClick={handleReset}
                         disabled={loading}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#6366F1] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:bg-[#4F46E5] disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
                     >
-                        {loading ? (
-                            <IconRefresh className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                            <IconSparkles className="h-3.5 w-3.5" />
-                        )}
-                        {loading ? "Analyzing..." : "Run AI Review"}
+                        <IconRefresh size={16} />
+                        Reset
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleReview}
+                        disabled={loading || !code.trim()}
+                        className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <IconSparkles size={16} />
+                        {loading ? "Analyzing..." : "Analyze Code"}
                     </button>
                 </div>
             </div>
 
             {error && (
-                <div className="flex items-center gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-                    <IconAlert className="h-4 w-4 shrink-0" />
+                <div
+                    role="alert"
+                    className="flex items-start gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300"
+                >
+                    <IconAlert size={18} />
                     <span>{error}</span>
                 </div>
             )}
 
-            {/* Split IDE Workspace */}
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                {/* Left/Center Code Editor */}
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-[#232A38] bg-[#0D1017] xl:col-span-7">
-                    <div className="flex items-center justify-between border-b border-[#232A38] bg-[#121620] px-4 py-2.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                            <IconFile className="h-4 w-4 shrink-0 text-indigo-400" />
-                            <span className="truncate text-xs font-medium text-slate-200 code-font">
-                {fileName || "untitled.java"}
-              </span>
-                            <span className="rounded bg-[#1E2433] px-1.5 py-0.5 text-[10px] text-slate-400 tabular-nums">
-                {lineCount} lines
-              </span>
+            <div className="grid gap-6 xl:grid-cols-2">
+                <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+                        <div className="flex items-center gap-2">
+                            <IconFile size={18} className="text-indigo-400" />
+                            <span className="font-semibold text-white">
+                                Source Code
+                            </span>
                         </div>
 
-                        {code && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".java,.py,.js,.ts,.jsx,.tsx,.cpp,.c,.h,.html,.css,.sql"
+                                onChange={handleFileSelection}
+                                className="hidden"
+                                id="code-file-input"
+                            />
+
+                            <label
+                                htmlFor="code-file-input"
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+                            >
+                                <IconUpload size={15} />
+                                Upload File
+                            </label>
+
                             <button
                                 type="button"
-                                onClick={handleReset}
-                                className="text-xs text-slate-400 transition hover:text-red-400"
+                                onClick={handleCopy}
+                                disabled={!code}
+                                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
                             >
-                                Clear
+                                {copied ? (
+                                    <IconCheck size={15} />
+                                ) : (
+                                    <IconCopy size={15} />
+                                )}
+                                {copied ? "Copied" : "Copy"}
                             </button>
-                        )}
-                    </div>
-
-                    <div className="relative flex min-h-[460px] flex-1 overflow-auto">
-                        {/* Line Numbers Gutter */}
-                        <div
-                            aria-hidden="true"
-                            className="select-none border-r border-[#232A38]/70 bg-[#0B0D12] px-3 py-4 text-right text-xs leading-6 text-slate-600 code-font"
-                        >
-                            {Array.from({ length: Math.max(lineCount, 18) }).map((_, i) => (
-                                <div key={i}>{i + 1}</div>
-                            ))}
                         </div>
-
-                        <textarea
-                            value={code}
-                            onChange={(e) => setCode(e.target.value)}
-                            spellCheck={false}
-                            placeholder="// Paste your source code here or click 'Upload File'..."
-                            className="w-full flex-1 resize-none bg-transparent p-4 text-xs leading-6 text-slate-100 placeholder-slate-600 outline-none code-font sm:text-[13px]"
-                        />
-                    </div>
-                </div>
-
-                {/* Right AI Review Insights Panel */}
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-[#232A38] bg-[#121620] xl:col-span-5">
-                    <div className="flex items-center justify-between border-b border-[#232A38] px-4 py-3">
-                        <h2 className="text-sm font-semibold text-white">
-                            AI Review Insights
-                        </h2>
-                        <span className="rounded-full border border-[#232A38] bg-[#171C28] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 tabular-nums">
-              {findings.length} {findings.length === 1 ? "issue" : "issues"}
-            </span>
                     </div>
 
-                    {/* Filter Tabs */}
-                    {review && (
-                        <div className="flex gap-1 overflow-x-auto border-b border-[#232A38] px-3 py-2">
-                            {[
-                                ["ALL", `All (${tabCounts.ALL})`],
-                                ["BUG", `Bugs (${tabCounts.BUG})`],
-                                ["SECURITY", `Security (${tabCounts.SECURITY})`],
-                                ["PERFORMANCE", `Perf (${tabCounts.PERFORMANCE})`],
-                                ["CODE_QUALITY", `Quality (${tabCounts.CODE_QUALITY})`],
-                            ].map(([key, label]) => (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    onClick={() => setActiveTab(key)}
-                                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
-                                        activeTab === key
-                                            ? "bg-[#6366F1]/20 text-indigo-300 ring-1 ring-inset ring-[#6366F1]/40"
-                                            : "text-slate-400 hover:bg-[#171C28] hover:text-slate-200"
-                                    }`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/40 px-4 py-2">
+                        <span className="text-xs text-slate-400">
+                            {fileName || "Untitled source"}
+                        </span>
+
+                        <span className="text-xs text-slate-500">
+                            {getLanguage(fileName)}
+                        </span>
+                    </div>
+
+                    <textarea
+                        value={code}
+                        onChange={(event) => {
+                            setCode(event.target.value);
+                            setReview(null);
+                            setError("");
+                        }}
+                        spellCheck={false}
+                        placeholder="Paste your source code here or upload a code file..."
+                        className="min-h-[480px] w-full resize-y bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-200 outline-none placeholder:text-slate-600"
+                    />
+
+                    <div className="flex items-center justify-between border-t border-slate-800 px-4 py-3">
+                        <span className="text-xs text-slate-500">
+                            {code.split("\n").length} lines
+                        </span>
+
+                        <span className="text-xs text-slate-500">
+                            {(new Blob([code]).size / 1024).toFixed(1)} KB
+                        </span>
+                    </div>
+                </section>
+
+                <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+                    <div className="border-b border-slate-800 px-4 py-3">
+                        <div className="flex items-center gap-2">
+                            <IconSparkles
+                                size={18}
+                                className="text-indigo-400"
+                            />
+                            <span className="font-semibold text-white">
+                                AI Review Results
+                            </span>
+                        </div>
+                    </div>
+
+                    {!review && !loading && (
+                        <div className="flex min-h-[540px] flex-col items-center justify-center px-6 text-center">
+                            <div className="mb-4 rounded-2xl border border-indigo-500/20 bg-indigo-500/10 p-5">
+                                <IconSparkles
+                                    size={32}
+                                    className="text-indigo-400"
+                                />
+                            </div>
+
+                            <h2 className="text-lg font-semibold text-white">
+                                Ready to review your code
+                            </h2>
+
+                            <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">
+                                Upload or paste your source code, then select
+                                Analyze Code to receive AI-powered feedback.
+                            </p>
                         </div>
                     )}
 
-                    {/* Insights Body */}
-                    <div className="flex-1 space-y-3 overflow-y-auto p-4 max-h-[540px]">
-                        {loading ? (
-                            <div className="flex h-64 flex-col items-center justify-center text-center">
-                                <div className="h-10 w-10 animate-spin rounded-full border-2 border-indigo-500/30 border-t-indigo-400" />
-                                <p className="mt-4 text-sm font-medium text-white">
-                                    Analyzing with Ollama AI...
-                                </p>
-                                <p className="mt-1 text-xs text-slate-400">
-                                    Checking bugs, vulnerabilities, and optimization patterns.
-                                </p>
-                            </div>
-                        ) : !review ? (
-                            <div className="flex h-64 flex-col items-center justify-center text-center px-4">
-                                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#232A38] bg-[#171C28] text-indigo-400">
-                                    <IconSparkles className="h-5 w-5" />
+                    {loading && (
+                        <div className="flex min-h-[540px] flex-col items-center justify-center px-6 text-center">
+                            <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500/20 border-t-indigo-500" />
+
+                            <h2 className="text-lg font-semibold text-white">
+                                Analyzing your code...
+                            </h2>
+
+                            <p className="mt-2 text-sm text-slate-400">
+                                AI is inspecting your source code.
+                            </p>
+                        </div>
+                    )}
+
+                    {review && (
+                        <div className="space-y-5 p-4">
+                            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p className="text-xs text-slate-500">
+                                            Overall assessment
+                                        </p>
+                                        <h2 className="mt-1 text-xl font-bold text-white">
+                                            {assessment.label}
+                                        </h2>
+                                    </div>
+
+                                    <span
+                                        className={`rounded-lg border px-3 py-2 text-sm font-semibold ${assessment.cls}`}
+                                    >
+                                        {assessment.score}/100
+                                    </span>
                                 </div>
-                                <p className="mt-3 text-sm font-medium text-white">
-                                    Ready to Review
-                                </p>
-                                <p className="mt-1 text-xs text-slate-400">
-                                    Paste your code on the left and hit{" "}
-                                    <span className="text-indigo-300 font-medium">Run AI Review</span>{" "}
-                                    to generate structured inline suggestions.
-                                </p>
-                            </div>
-                        ) : (
-                            <>
+
                                 {review.summary && (
-                                    <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 p-3.5">
-                                        <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
-                                            Summary
+                                    <p className="mt-4 text-sm leading-6 text-slate-300">
+                                        {review.summary}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                {[
+                                    ["Total", totalFindings],
+                                    ["Bugs", categoryCounts.BUG || 0],
+                                    ["Security", categoryCounts.SECURITY || 0],
+                                    ["Performance", categoryCounts.PERFORMANCE || 0],
+                                ].map(([label, value]) => (
+                                    <div
+                                        key={label}
+                                        className="rounded-lg border border-slate-800 bg-slate-950/50 p-3"
+                                    >
+                                        <p className="text-xs text-slate-500">
+                                            {label}
                                         </p>
-                                        <p className="mt-1 text-xs leading-relaxed text-slate-200">
-                                            {review.summary}
+                                        <p className="mt-1 text-xl font-bold text-white">
+                                            {value}
                                         </p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div>
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="font-semibold text-white">
+                                        Findings
+                                    </h3>
+                                    <span className="text-xs text-slate-500">
+                                        {findings.length} displayed
+                                    </span>
+                                </div>
+
+                                <div className="mb-4 flex flex-wrap gap-2">
+                                    {filterTabs.map(([value, label]) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            onClick={() => setActiveTab(value)}
+                                            className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+                                                activeTab === value
+                                                    ? "bg-indigo-600 text-white"
+                                                    : "border border-slate-700 text-slate-400 hover:bg-slate-800"
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {findings.length === 0 && (
+                                    <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-6 text-center text-sm text-slate-400">
+                                        No findings in this category.
                                     </div>
                                 )}
 
-                                {filteredFindings.length === 0 ? (
-                                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-5 text-center">
-                                        <IconCheck className="mx-auto h-6 w-6 text-emerald-400" />
-                                        <p className="mt-2 text-sm font-semibold text-emerald-300">
-                                            Looks clean!
-                                        </p>
-                                        <p className="mt-1 text-xs text-slate-300">
-                                            No active issues in this category.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    filteredFindings.map((finding, idx) => {
-                                        const sevKey = (finding.severity || "MEDIUM").toUpperCase();
-                                        const catKey = (finding.category || "CODE_QUALITY").toUpperCase();
-                                        const origIndex = findings.indexOf(finding);
+                                <div className="space-y-3">
+                                    {findings.map((finding, index) => (
+                                        <article
+                                            key={finding.id || index}
+                                            className="rounded-xl border border-slate-800 bg-slate-950/40 p-4"
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span
+                                                    className={`text-xs font-semibold ${
+                                                        categoryStyles[
+                                                            finding.category
+                                                            ] || "text-slate-400"
+                                                    }`}
+                                                >
+                                                    {formatLabel(finding.category)}
+                                                </span>
 
-                                        return (
-                                            <div
-                                                key={origIndex !== -1 ? origIndex : idx}
-                                                className="rounded-xl border border-[#232A38] bg-[#0F1219] p-4 transition hover:border-[#333E54]"
-                                            >
-                                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                            <span
-                                className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                                    severityStyles[sevKey] || severityStyles.MEDIUM
-                                }`}
-                            >
-                              {sevKey}
-                            </span>
-                                                        <span
-                                                            className={`text-[11px] font-medium ${
-                                                                categoryStyles[catKey] || "text-slate-400"
-                                                            }`}
-                                                        >
-                              {formatLabel(catKey)}
-                            </span>
-                                                    </div>
-                                                </div>
+                                                <span
+                                                    className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                                                        severityStyles[
+                                                            finding.severity
+                                                            ] || severityStyles.LOW
+                                                    }`}
+                                                >
+                                                    {finding.severity || "LOW"}
+                                                </span>
+                                            </div>
 
-                                                <h3 className="mt-2.5 text-sm font-semibold text-white">
-                                                    {finding.title}
-                                                </h3>
+                                            <h4 className="mt-3 font-semibold text-white">
+                                                {finding.title || "Code finding"}
+                                            </h4>
 
-                                                <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                                                    {finding.description}
+                                            <p className="mt-2 text-sm leading-6 text-slate-400">
+                                                {finding.description}
+                                            </p>
+
+                                            {finding.lineNumber && (
+                                                <p className="mt-2 text-xs text-slate-500">
+                                                    Line {finding.lineNumber}
                                                 </p>
+                                            )}
 
+                                            {finding.originalCode && (
+                                                <div className="mt-3">
+                                                    <p className="mb-1 text-xs font-medium text-slate-500">
+                                                        Original code
+                                                    </p>
+                                                    <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-red-300">
+                                                        {finding.originalCode}
+                                                    </pre>
+                                                </div>
+                                            )}
+
+                                            {finding.suggestedFix && (
+                                                <div className="mt-3">
+                                                    <p className="mb-1 text-xs font-medium text-slate-500">
+                                                        Suggested fix
+                                                    </p>
+                                                    <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-300">
+                                                        {finding.suggestedFix}
+                                                    </pre>
+                                                </div>
+                                            )}
+
+                                            <div className="mt-4 flex flex-wrap gap-2">
                                                 {finding.suggestedFix && (
-                                                    <div className="mt-3 rounded-lg border border-[#232A38] bg-[#121620] p-2.5">
-                                                        <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                                                            Suggested Fix
-                                                        </p>
-                                                        <p className="mt-1 text-xs text-slate-300">
-                                                            {finding.suggestedFix}
-                                                        </p>
-                                                    </div>
-                                                )}
-
-                                                {finding.correctedCode && (
-                                                    <div className="mt-3 overflow-hidden rounded-lg border border-[#232A38] bg-[#0B0D12]">
-                                                        <div className="flex items-center justify-between border-b border-[#232A38] px-3 py-1.5">
-                              <span className="text-[10px] font-medium text-slate-500">
-                                Corrected Code
-                              </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleCopy(finding.correctedCode, origIndex)}
-                                                                className="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-400 hover:text-indigo-300"
-                                                            >
-                                                                {copiedId === origIndex ? (
-                                                                    <>
-                                                                        <IconCheck className="h-3 w-3" /> Copied
-                                                                    </>
-                                                                ) : (
-                                                                    <>
-                                                                        <IconCopy className="h-3 w-3" /> Copy
-                                                                    </>
-                                                                )}
-                                                            </button>
-                                                        </div>
-                                                        <pre className="overflow-x-auto p-3 text-[11px] leading-relaxed text-emerald-200 code-font">
-                              {finding.correctedCode}
-                            </pre>
-                                                    </div>
-                                                )}
-
-                                                <div className="mt-3 flex items-center gap-2">
-                                                    {finding.correctedCode && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleApplyFix(finding.correctedCode)}
-                                                            className="rounded-lg bg-[#6366F1] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#4F46E5]"
-                                                        >
-                                                            Apply Fix
-                                                        </button>
-                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            setDismissed((prev) => ({ ...prev, [origIndex]: true }))
+                                                            handleApplyFix(finding)
                                                         }
-                                                        className="rounded-lg border border-[#232A38] bg-[#171C28] px-3 py-1.5 text-[11px] font-medium text-slate-300 transition hover:bg-[#1E2433]"
+                                                        className="rounded-lg bg-emerald-600/15 px-3 py-2 text-xs font-medium text-emerald-400 transition hover:bg-emerald-600/25"
                                                     >
-                                                        Dismiss
+                                                        Apply Fix
                                                     </button>
-                                                </div>
+                                                )}
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleDismiss(finding.id)
+                                                    }
+                                                    className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-400 transition hover:bg-slate-800"
+                                                >
+                                                    Dismiss
+                                                </button>
                                             </div>
-                                        );
-                                    })
-                                )}
-                            </>
-                        )}
-                    </div>
-                </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </section>
             </div>
         </div>
     );

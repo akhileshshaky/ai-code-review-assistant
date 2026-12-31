@@ -41,6 +41,15 @@ public class CodeReviewFinding {
     @Column(name = "corrected_code", columnDefinition = "TEXT")
     private String correctedCode;
 
+    @Column(name = "file_path", length = 1000)
+    private String filePath;
+
+    @Column(name = "line_number")
+    private Integer lineNumber;
+
+    @Column(columnDefinition = "TEXT")
+    private String evidence;
+
     public CodeReviewFinding() {
     }
 
@@ -102,5 +111,29 @@ public class CodeReviewFinding {
 
     public void setCorrectedCode(String correctedCode) {
         this.correctedCode = correctedCode;
+    }
+
+    public String getFilePath() {
+        return filePath;
+    }
+
+    public void setFilePath(String filePath) {
+        this.filePath = filePath;
+    }
+
+    public Integer getLineNumber() {
+        return lineNumber;
+    }
+
+    public void setLineNumber(Integer lineNumber) {
+        this.lineNumber = lineNumber;
+    }
+
+    public String getEvidence() {
+        return evidence;
+    }
+
+    public void setEvidence(String evidence) {
+        this.evidence = evidence;
     }
 }

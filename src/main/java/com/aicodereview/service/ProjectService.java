@@ -4,6 +4,7 @@ package com.aicodereview.service;
 import com.aicodereview.dto.ProjectResponse;
 import com.aicodereview.entity.Project;
 import com.aicodereview.entity.User;
+import com.aicodereview.repository.CodeReviewRecordRepository;
 import com.aicodereview.repository.ProjectRepository;
 import com.aicodereview.repository.UserRepository;
 
@@ -24,16 +25,20 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+    private final CodeReviewRecordRepository codeReviewRecordRepository;
     private final Path projectDirectory;
 
     public ProjectService(
             ProjectRepository projectRepository,
             UserRepository userRepository,
+            CodeReviewRecordRepository codeReviewRecordRepository,
             @Value("${app.upload.project-dir:uploads/projects}")
             String projectDir
     ) {
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
+        this.codeReviewRecordRepository = codeReviewRecordRepository;
+
         this.projectDirectory = Path.of(projectDir)
                 .toAbsolutePath()
                 .normalize();
@@ -91,8 +96,13 @@ public class ProjectService {
             );
         }
 
+        // Preserve review history by removing its project association.
+        codeReviewRecordRepository.detachReviewsFromProject(projectId);
+
+        // Delete the project after linked reviews have been detached.
         projectRepository.delete(project);
 
+        // Delete physical files only after the database transaction commits.
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override

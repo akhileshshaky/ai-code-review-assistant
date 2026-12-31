@@ -1,3 +1,4 @@
+
 package com.aicodereview.service;
 
 import com.aicodereview.dto.ReviewDetailResponse;
@@ -80,7 +81,10 @@ public class ReviewHistoryService {
                         finding.getTitle(),
                         finding.getDescription(),
                         finding.getSuggestedFix(),
-                        finding.getCorrectedCode()
+                        finding.getCorrectedCode(),
+                        finding.getFilePath(),
+                        finding.getLineNumber(),
+                        finding.getEvidence()
                 ))
                 .toList();
 
